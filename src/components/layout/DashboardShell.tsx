@@ -4,6 +4,7 @@ import React from 'react';
 import { usePathname } from 'next/navigation';
 import { AppSidebar } from './AppSidebar';
 import { AppHeader } from './AppHeader';
+import { crmService } from '@/lib/crm-service';
 
 interface DashboardShellProps {
   children: React.ReactNode;
@@ -20,6 +21,12 @@ export function DashboardShell({
 }: DashboardShellProps) {
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
   const pathname = usePathname();
+
+  // Load the real Supabase Auth session once per page; components that need
+  // the current user listen for the 'crm-user-changed' event this dispatches.
+  React.useEffect(() => {
+    void crmService.refreshCurrentUser();
+  }, []);
 
   // Auto-close the mobile drawer whenever the route changes
   React.useEffect(() => {

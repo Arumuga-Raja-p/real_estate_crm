@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Building2,
   Users,
@@ -10,11 +10,10 @@ import {
   CheckCircle2,
   Shield,
   UserCheck,
-  Zap,
   RotateCcw,
   ChevronsUpDown,
-  FileCode2,
   User,
+  LogOut,
   X,
 } from 'lucide-react';
 import { crmService } from '@/lib/crm-service';
@@ -25,7 +24,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -38,14 +36,11 @@ interface AppSidebarProps {
 
 export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
 
   useEffect(() => {
-    void Promise.resolve().then(() => {
-      setCurrentUser(crmService.getCurrentUser());
-      setProfiles(crmService.getAllProfiles());
-    });
+    void Promise.resolve().then(() => setCurrentUser(crmService.getCurrentUser()));
 
     const handleUserChange = () => {
       setCurrentUser(crmService.getCurrentUser());
@@ -54,11 +49,10 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
     return () => window.removeEventListener('crm-user-changed', handleUserChange);
   }, []);
 
-  const handleSwitchUser = (userId: string) => {
-    const updated = crmService.setCurrentUser(userId);
-    setCurrentUser(updated);
-    toast.success(`Switched active session to ${updated.full_name} (${updated.role === 'admin' ? 'Admin' : 'Sales Rep'})`);
-    window.dispatchEvent(new Event('crm-user-changed'));
+  const handleSignOut = async () => {
+    await crmService.signOut();
+    toast.success('Signed out.');
+    router.push('/login');
   };
 
   const handleResetData = () => {
@@ -76,6 +70,9 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
     { href: '/properties', label: 'Inventory & Units', icon: Building2 },
     { href: '/bookings', label: 'Bookings Log', icon: CheckCircle2 },
     { href: '/profile', label: 'Profile & Settings', icon: User },
+    ...(currentUser?.role === 'admin'
+      ? [{ href: '/team', label: 'Team Management', icon: Shield }]
+      : []),
   ];
 
   return (
@@ -156,24 +153,12 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
           </nav>
         </div>
 
-        {/* Quick Tools & Verification */}
+        {/* Quick Tools */}
         <div>
           <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Concurrency & Tools
+            Tools
           </div>
           <div className="space-y-1">
-            <Link
-              href="/properties?testConcurrency=true"
-              onClick={onClose}
-            className="flex items-center justify-between px-4 py-3 text-xs font-medium rounded-full text-foreground bg-muted hover:bg-muted/80 transition-colors"
-            >
-              <div className="flex items-center gap-2.5">
-                <Zap className="h-4 w-4 text-foreground" />
-                <span>Concurrency Clash Test</span>
-              </div>
-              <span className="text-[10px] font-bold text-muted-foreground uppercase">Lock</span>
-            </Link>
-
             <button
               type="button"
               onClick={handleResetData}
@@ -188,22 +173,6 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
         </div>
 
         <Separator />
-
-        {/* Backend & RLS Status Box */}
-        <div className="p-4 rounded-3xl border border-border/70 bg-card text-xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-foreground flex items-center gap-1.5 text-[11px]">
-              <FileCode2 className="h-3.5 w-3.5 text-foreground" />
-              Supabase RLS & RPC
-            </span>
-            <Badge variant="outline" className="rounded-full text-[9px] bg-background text-foreground border-border">
-              Active
-            </Badge>
-          </div>
-          <p className="text-[11px] text-muted-foreground leading-relaxed">
-            Atomic row lock <code className="bg-muted px-1 rounded font-mono text-[10px]">FOR UPDATE</code> active for unit bookings.
-          </p>
-        </div>
       </div>
 
       {/* User Profile & Role Switcher Footer */}
@@ -261,33 +230,13 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
                   </DropdownMenuItem>
                 </Link>
                 <DropdownMenuSeparator />
-                <DropdownMenuLabel className="text-xs text-muted-foreground font-semibold uppercase tracking-wider px-2 py-1">
-                  Switch Active Role
-                </DropdownMenuLabel>
-                {profiles.map((p) => (
-                  <DropdownMenuItem
-                    key={p.id}
-                    onClick={() => handleSwitchUser(p.id)}
-                    className={`flex items-center justify-between py-2 cursor-pointer ${
-                      p.id === currentUser.id ? 'bg-muted font-medium' : ''
-                    }`}
-                  >
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-xs font-medium text-foreground truncate">{p.full_name}</span>
-                      <span className="text-[10px] text-muted-foreground truncate">{p.email}</span>
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className={`text-[9px] uppercase shrink-0 ml-2 ${
-                        p.role === 'admin'
-                          ? 'border-border text-foreground bg-muted'
-                          : 'border-border text-foreground bg-background'
-                      }`}
-                    >
-                      {p.role === 'admin' ? 'Admin' : 'Sales'}
-                    </Badge>
-                  </DropdownMenuItem>
-                ))}
+                <DropdownMenuItem
+                  onClick={handleSignOut}
+                  className="cursor-pointer text-xs font-medium py-2 text-destructive"
+                >
+                  <LogOut className="h-3.5 w-3.5 mr-2" />
+                  Sign Out
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

@@ -63,7 +63,9 @@ class CRMStore {
   init() {
     if (!isBrowser()) return;
     if (createClient()) {
-      // Live Supabase database mode: wipe local mock storage so only live DB is used
+      // Live Supabase database mode: wipe local mock storage so only live DB is used.
+      // Profiles/current user come from the real Supabase Auth session (see
+      // refreshCurrentUser), not from the mock seed data.
       const keys = ['projects', 'buildings', 'units', 'leads', 'notes', 'bookings'];
       keys.forEach((k) => localStorage.removeItem(STORAGE_KEY_PREFIX + k));
       this.projects = [];
@@ -72,8 +74,6 @@ class CRMStore {
       this.leads = [];
       this.notes = [];
       this.bookings = [];
-      this.profiles = INITIAL_PROFILES;
-      this.currentUserId = INITIAL_PROFILES[0].id;
       return;
     }
     this.profiles = loadState('profiles', INITIAL_PROFILES);
@@ -117,23 +117,63 @@ export const crmStore = new CRMStore();
 // ============================================================================
 
 export const crmService = {
-  // Current user & role simulation
+  // Current user: backed by the real Supabase Auth session once one exists,
+  // falling back to the cached/mock profile until refreshCurrentUser() resolves.
   getCurrentUser(): Profile {
     const user = crmStore.profiles.find((p) => p.id === crmStore.currentUserId);
     return user || crmStore.profiles[0];
   },
 
-  setCurrentUser(userId: string): Profile {
-    const user = crmStore.profiles.find((p) => p.id === userId);
-    if (user) {
-      crmStore.currentUserId = user.id;
-      crmStore.persist();
-      return user;
+  // Reads the live Supabase Auth session + matching profiles row, caches it,
+  // and notifies listeners (AppHeader/AppSidebar/dashboard/profile pages all
+  // already listen for 'crm-user-changed'). Call once per page load.
+  async refreshCurrentUser(): Promise<Profile | null> {
+    const supabase = createClient();
+    if (!supabase) {
+      return this.getCurrentUser();
     }
-    return crmStore.profiles[0];
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+
+    const { data: profile, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .single();
+
+    if (error || !profile) return null;
+
+    crmStore.currentUserId = profile.id;
+    const index = crmStore.profiles.findIndex((p) => p.id === profile.id);
+    if (index !== -1) {
+      crmStore.profiles[index] = profile as Profile;
+    } else {
+      crmStore.profiles.push(profile as Profile);
+    }
+    crmStore.persist();
+    if (isBrowser()) window.dispatchEvent(new Event('crm-user-changed'));
+    return profile as Profile;
   },
 
-  getAllProfiles(): Profile[] {
+  async signOut(): Promise<void> {
+    const supabase = createClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    crmStore.currentUserId = '';
+    crmStore.persist();
+  },
+
+  async getAllProfiles(): Promise<Profile[]> {
+    const supabase = createClient();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .order('created_at', { ascending: true });
+      if (!error && data) return data as Profile[];
+    }
     return crmStore.profiles;
   },
 

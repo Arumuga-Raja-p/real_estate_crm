@@ -43,7 +43,7 @@ export default function LeadsPage() {
 
   useEffect(() => {
     loadLeads();
-    setProfiles(crmService.getAllProfiles());
+    crmService.getAllProfiles().then(setProfiles);
 
     const handleUserChange = () => loadLeads();
     window.addEventListener('crm-user-changed', handleUserChange);
