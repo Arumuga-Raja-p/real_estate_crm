@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useTransition } from 'react';
-import { Lead, LeadStage, Profile } from '@/lib/types/crm';
+import React, { useState, useEffect, useTransition, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Lead, LeadStage, LeadSource, Profile, ClientStats } from '@/lib/types/crm';
 import { crmService } from '@/lib/crm-service';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { LeadTable } from '@/components/leads/LeadTable';
@@ -10,6 +11,8 @@ import { LeadModal } from '@/components/leads/LeadModal';
 import { BookingModal } from '@/components/bookings/BookingModal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/common/DatePicker';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   Select,
   SelectContent,
@@ -23,16 +26,27 @@ import {
   LayoutGrid,
   List,
   Filter,
+  Users,
+  Activity,
+  CheckCircle2,
+  CalendarClock,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-export default function LeadsPage() {
+function LeadsPageInner() {
+  const searchParams = useSearchParams();
+  const [currentUser, setCurrentUser] = useState<Profile | null>(null);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [stats, setStats] = useState<ClientStats | null>(null);
   const [viewMode, setViewMode] = useState<'kanban' | 'table'>('kanban');
+  const [scope, setScope] = useState<'mine' | 'all'>('all');
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<string>('All');
   const [assignedFilter, setAssignedFilter] = useState<string>('All');
+  const [sourceFilter, setSourceFilter] = useState<string>('All');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
 
   // Modals state
   const [isLeadModalOpen, setIsLeadModalOpen] = useState(false);
@@ -42,26 +56,50 @@ export default function LeadsPage() {
   const [, startTransition] = useTransition();
 
   useEffect(() => {
-    loadLeads();
+    const user = crmService.getCurrentUser();
+    setCurrentUser(user);
+    const assignedToParam = searchParams.get('assignedTo');
+    if (assignedToParam) {
+      setScope('all');
+      setAssignedFilter(assignedToParam);
+    } else {
+      setScope(user.role === 'admin' ? 'all' : 'mine');
+    }
     crmService.getAllProfiles().then(setProfiles);
 
-    const handleUserChange = () => loadLeads();
+    const handleUserChange = () => {
+      const refreshed = crmService.getCurrentUser();
+      setCurrentUser(refreshed);
+      loadLeads();
+    };
     window.addEventListener('crm-user-changed', handleUserChange);
     window.addEventListener('crm-data-reset', handleUserChange);
     return () => {
       window.removeEventListener('crm-user-changed', handleUserChange);
       window.removeEventListener('crm-data-reset', handleUserChange);
     };
-  }, [stageFilter, assignedFilter, search]);
+  }, []);
+
+  useEffect(() => {
+    loadLeads();
+  }, [stageFilter, assignedFilter, sourceFilter, dateFrom, dateTo, search, scope, currentUser?.id]);
+
+  const buildFilters = () => ({
+    stage: stageFilter as LeadStage | 'All',
+    assignedTo: scope === 'mine' && currentUser ? currentUser.id : assignedFilter,
+    leadSource: sourceFilter as LeadSource | 'All',
+    dateFrom: dateFrom ? new Date(dateFrom).toISOString() : undefined,
+    dateTo: dateTo ? new Date(dateTo + 'T23:59:59').toISOString() : undefined,
+    search,
+  });
 
   const loadLeads = async () => {
     startTransition(async () => {
-      const data = await crmService.getLeads({
-        stage: stageFilter as LeadStage | 'All',
-        assignedTo: assignedFilter,
-        search,
-      });
+      const filters = buildFilters();
+      const data = await crmService.getLeads(filters);
       setLeads(data);
+      const clientStats = await crmService.getClientStats(filters);
+      setStats(clientStats);
     });
   };
 
@@ -134,21 +172,100 @@ export default function LeadsPage() {
           </div>
           {leadActions}
         </div>
+
+        {/* Stats Row */}
+        {stats && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <Card className="shadow-2xs">
+              <CardContent className="p-3.5 flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 shrink-0">
+                  <Users className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-lg font-bold text-foreground leading-none">{stats.totalClients}</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">Total Clients</div>
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="shadow-2xs">
+              <CardContent className="p-3.5 flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 shrink-0">
+                  <Activity className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-lg font-bold text-foreground leading-none">{stats.activeLeads}</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">Active Leads</div>
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="shadow-2xs">
+              <CardContent className="p-3.5 flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 shrink-0">
+                  <CheckCircle2 className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-lg font-bold text-foreground leading-none">{stats.convertedClients}</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">Converted</div>
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="shadow-2xs">
+              <CardContent className="p-3.5 flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 shrink-0">
+                  <CalendarClock className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-lg font-bold text-foreground leading-none">{stats.pendingFollowUps}</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">Pending Follow-ups</div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
         {/* Search & Filter Bar */}
-        <div className="flex flex-col gap-3 bg-card p-3 rounded-lg border border-border shadow-2xs lg:flex-row lg:items-center">
-          {/* Search */}
-          <div className="relative flex-1 w-full min-w-0">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search leads by name, phone, email..."
-              className="pl-9 text-xs bg-muted/30 border-border/70"
-            />
+        <div className="flex flex-col gap-3 bg-card p-3 rounded-lg border border-border shadow-2xs">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            {/* Search */}
+            <div className="relative flex-1 w-full min-w-0">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by name, phone, email, company..."
+                className="pl-9 text-xs bg-muted/30 border-border/70"
+              />
+            </div>
+
+            {/* My Clients / All Clients toggle */}
+            <div className="bg-muted p-1 rounded-md border border-border flex items-center shadow-2xs shrink-0">
+              <button
+                type="button"
+                onClick={() => setScope('mine')}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-semibold transition cursor-pointer ${
+                  scope === 'mine'
+                    ? 'bg-background text-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                My Clients
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope('all')}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-semibold transition cursor-pointer ${
+                  scope === 'all'
+                    ? 'bg-background text-foreground shadow-2xs'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                All Clients
+              </button>
+            </div>
           </div>
 
           {/* Filters */}
-          <div className="flex items-center gap-2 w-full lg:w-auto flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-2 w-full flex-wrap">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap shrink-0">
               <Filter className="h-3.5 w-3.5 text-muted-foreground" />
               <span className="hidden sm:inline">Filters:</span>
@@ -156,7 +273,7 @@ export default function LeadsPage() {
 
             {/* Stage Filter */}
             <Select value={stageFilter} onValueChange={(val) => val && setStageFilter(val)}>
-              <SelectTrigger className="flex-1 sm:flex-none sm:w-[140px] text-xs h-9 bg-muted/30 min-w-0">
+              <SelectTrigger className="flex-1 sm:flex-none sm:w-[130px] text-xs h-9 bg-muted/30 min-w-0">
                 <SelectValue placeholder="All Stages" />
               </SelectTrigger>
               <SelectContent>
@@ -171,20 +288,51 @@ export default function LeadsPage() {
               </SelectContent>
             </Select>
 
-            {/* Assigned Agent Filter */}
-            <Select value={assignedFilter} onValueChange={(val) => val && setAssignedFilter(val)}>
-              <SelectTrigger className="flex-1 sm:flex-none sm:w-[150px] text-xs h-9 bg-muted/30 min-w-0">
-                <SelectValue placeholder="All Agents" />
+            {/* Lead Source Filter */}
+            <Select value={sourceFilter} onValueChange={(val) => val && setSourceFilter(val)}>
+              <SelectTrigger className="flex-1 sm:flex-none sm:w-[140px] text-xs h-9 bg-muted/30 min-w-0">
+                <SelectValue placeholder="All Sources" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="All">All Sales Reps</SelectItem>
-                {profiles.map((p) => (
-                  <SelectItem key={p.id} value={p.id} className="text-xs">
-                    {p.full_name.split(' ')[0]} ({p.role === 'admin' ? 'Admin' : 'Rep'})
-                  </SelectItem>
-                ))}
+                <SelectItem value="All">All Sources</SelectItem>
+                <SelectItem value="Website">Website</SelectItem>
+                <SelectItem value="Walk-in">Walk-in</SelectItem>
+                <SelectItem value="Referral">Referral</SelectItem>
+                <SelectItem value="Social Media">Social Media</SelectItem>
+                <SelectItem value="Real Estate Portal">Real Estate Portal</SelectItem>
+                <SelectItem value="Cold Call">Cold Call</SelectItem>
               </SelectContent>
             </Select>
+
+            {/* Assigned Agent Filter (only meaningful in "All Clients" scope) */}
+            {scope === 'all' && (
+              <Select value={assignedFilter} onValueChange={(val) => val && setAssignedFilter(val)}>
+                <SelectTrigger className="flex-1 sm:flex-none sm:w-[150px] text-xs h-9 bg-muted/30 min-w-0">
+                  <SelectValue placeholder="All Agents">
+                    {(val: string) => {
+                      if (val === 'All') return 'All Sales Reps';
+                      const p = profiles.find((profile) => profile.id === val);
+                      return p ? `${p.full_name.split(' ')[0]} (${p.role === 'admin' ? 'Admin' : 'Rep'})` : 'All Agents';
+                    }}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="All">All Sales Reps</SelectItem>
+                  {profiles.map((p) => (
+                    <SelectItem key={p.id} value={p.id} className="text-xs">
+                      {p.full_name.split(' ')[0]} ({p.role === 'admin' ? 'Admin' : 'Rep'})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+
+            {/* Date Range Filter */}
+            <div className="flex items-center gap-1.5">
+              <DatePicker value={dateFrom} onChange={setDateFrom} placeholder="From" aria-label="From date" />
+              <span className="text-xs text-muted-foreground">to</span>
+              <DatePicker value={dateTo} onChange={setDateTo} placeholder="To" aria-label="To date" />
+            </div>
           </div>
         </div>
 
@@ -221,5 +369,13 @@ export default function LeadsPage() {
         onBookingSuccess={() => loadLeads()}
       />
     </DashboardShell>
+  );
+}
+
+export default function LeadsPage() {
+  return (
+    <Suspense fallback={null}>
+      <LeadsPageInner />
+    </Suspense>
   );
 }

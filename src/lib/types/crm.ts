@@ -44,6 +44,7 @@ export interface Lead {
   last_name: string;
   email?: string | null;
   phone: string;
+  company?: string | null;
   budget_min: number;
   budget_max: number;
   preferred_type?: string | null;
@@ -51,11 +52,17 @@ export interface Lead {
   stage: LeadStage;
   assigned_to?: string | null;
   created_by?: string | null;
+  last_contacted_at?: string | null;
   created_at: string;
   updated_at: string;
   assigned_profile?: Profile | null;
   latest_follow_up?: string | null;
 }
+
+export type ActivityType = 'Call' | 'Meeting' | 'Email' | 'WhatsApp' | 'Other' | 'Status Change' | 'Booking';
+export const ACTIVITY_TYPES: ActivityType[] = ['Call', 'Meeting', 'Email', 'WhatsApp', 'Other'];
+
+export type FollowUpStatus = 'Pending' | 'Completed' | 'Rescheduled' | 'Cancelled';
 
 export interface LeadNote {
   id: string;
@@ -64,7 +71,11 @@ export interface LeadNote {
   note: string;
   follow_up_date?: string | null;
   is_completed?: boolean;
+  activity_type?: ActivityType;
+  follow_up_status?: FollowUpStatus | null;
+  rescheduled_from_id?: string | null;
   created_at: string;
+  updated_at?: string;
   author_profile?: Profile | null;
 }
 
@@ -139,4 +150,36 @@ export interface DashboardMetrics {
   leadsByStage: Record<LeadStage, number>;
   recentBookings: Booking[];
   upcomingFollowUps: (LeadNote & { lead?: Lead })[];
+}
+
+export interface ClientStats {
+  totalClients: number;
+  activeLeads: number;
+  convertedClients: number;
+  pendingFollowUps: number;
+}
+
+export interface EmployeePerformance {
+  profile: Profile;
+  totalClients: number;
+  newToday: number;
+  newThisWeek: number;
+  newThisMonth: number;
+  contacted: number;
+  interested: number;
+  converted: number;
+  lost: number;
+  pendingFollowUps: number;
+  overdueFollowUps: number;
+  conversionRate: number;
+}
+
+export interface CalendarEvent {
+  id: string;
+  kind: 'new_lead' | 'follow_up';
+  date: string;
+  lead: Lead;
+  activityType?: ActivityType;
+  followUpStatus?: FollowUpStatus | null;
+  note?: string;
 }

@@ -1,14 +1,21 @@
 import {
   Lead,
   LeadStage,
+  LeadSource,
   PropertyUnit,
   Project,
   Building,
   Booking,
   LeadNote,
+  ActivityType,
+  FollowUpStatus,
   Profile,
   DashboardMetrics,
+  ClientStats,
+  CalendarEvent,
+  EmployeePerformance,
 } from './types/crm';
+import { startOfDay, startOfWeek, startOfMonth } from 'date-fns';
 import {
   INITIAL_PROFILES,
   INITIAL_PROJECTS,
@@ -228,6 +235,9 @@ export const crmService = {
     stage?: LeadStage | 'All';
     assignedTo?: string | 'All';
     search?: string;
+    leadSource?: LeadSource | 'All';
+    dateFrom?: string;
+    dateTo?: string;
   }): Promise<Lead[]> {
     const supabase = createClient();
     if (supabase) {
@@ -243,9 +253,18 @@ export const crmService = {
         if (filters?.assignedTo && filters.assignedTo !== 'All') {
           query = query.eq('assigned_to', filters.assignedTo);
         }
+        if (filters?.leadSource && filters.leadSource !== 'All') {
+          query = query.eq('source', filters.leadSource);
+        }
+        if (filters?.dateFrom) {
+          query = query.gte('created_at', filters.dateFrom);
+        }
+        if (filters?.dateTo) {
+          query = query.lte('created_at', filters.dateTo);
+        }
         if (filters?.search) {
           query = query.or(
-            `first_name.ilike.%${filters.search}%,last_name.ilike.%${filters.search}%,phone.ilike.%${filters.search}%`
+            `first_name.ilike.%${filters.search}%,last_name.ilike.%${filters.search}%,phone.ilike.%${filters.search}%,company.ilike.%${filters.search}%`
           );
         }
 
@@ -266,6 +285,17 @@ export const crmService = {
     if (filters?.assignedTo && filters.assignedTo !== 'All') {
       result = result.filter((l) => l.assigned_to === filters.assignedTo);
     }
+    if (filters?.leadSource && filters.leadSource !== 'All') {
+      result = result.filter((l) => l.source === filters.leadSource);
+    }
+    if (filters?.dateFrom) {
+      const from = new Date(filters.dateFrom).getTime();
+      result = result.filter((l) => new Date(l.created_at).getTime() >= from);
+    }
+    if (filters?.dateTo) {
+      const to = new Date(filters.dateTo).getTime();
+      result = result.filter((l) => new Date(l.created_at).getTime() <= to);
+    }
     if (filters?.search) {
       const q = filters.search.toLowerCase();
       result = result.filter(
@@ -273,6 +303,7 @@ export const crmService = {
           l.first_name.toLowerCase().includes(q) ||
           l.last_name.toLowerCase().includes(q) ||
           (l.email && l.email.toLowerCase().includes(q)) ||
+          (l.company && l.company.toLowerCase().includes(q)) ||
           l.phone.includes(q)
       );
     }
@@ -281,6 +312,69 @@ export const crmService = {
       ...l,
       assigned_profile: crmStore.profiles.find((p) => p.id === l.assigned_to) || null,
     }));
+  },
+
+  // Returns, for each lead id, its single earliest pending follow-up (or null).
+  // Used by the client table's "Next Follow-up" column — one batched query
+  // instead of one request per row.
+  async getNextFollowUps(leadIds: string[]): Promise<Record<string, LeadNote | null>> {
+    const result: Record<string, LeadNote | null> = {};
+    if (leadIds.length === 0) return result;
+
+    const supabase = createClient();
+    let notes: LeadNote[] = [];
+
+    if (supabase) {
+      try {
+        const { data, error } = await supabase
+          .from('lead_notes')
+          .select('*')
+          .in('lead_id', leadIds)
+          .eq('follow_up_status', 'Pending')
+          .order('follow_up_date', { ascending: true });
+        if (!error && data) notes = data as LeadNote[];
+      } catch {
+        // Fallback below
+      }
+    } else {
+      crmStore.init();
+      notes = crmStore.notes
+        .filter((n) => leadIds.includes(n.lead_id) && n.follow_up_date && n.follow_up_status !== 'Completed' && n.follow_up_status !== 'Cancelled' && n.follow_up_status !== 'Rescheduled')
+        .sort((a, b) => new Date(a.follow_up_date!).getTime() - new Date(b.follow_up_date!).getTime());
+    }
+
+    for (const note of notes) {
+      if (!(note.lead_id in result)) {
+        result[note.lead_id] = note;
+      }
+    }
+    for (const id of leadIds) {
+      if (!(id in result)) result[id] = null;
+    }
+    return result;
+  },
+
+  async getClientStats(filters?: {
+    stage?: LeadStage | 'All';
+    assignedTo?: string | 'All';
+    leadSource?: LeadSource | 'All';
+    dateFrom?: string;
+    dateTo?: string;
+  }): Promise<ClientStats> {
+    // Apply every filter except `stage`, so "active"/"converted" can be
+    // derived from the same filtered population regardless of stage filter.
+    const leads = await this.getLeads({ ...filters, stage: 'All' });
+    const pendingFollowUps = await (async () => {
+      const nextFollowUps = await this.getNextFollowUps(leads.map((l) => l.id));
+      return Object.values(nextFollowUps).filter(Boolean).length;
+    })();
+
+    return {
+      totalClients: leads.length,
+      activeLeads: leads.filter((l) => l.stage !== 'Booked' && l.stage !== 'Lost').length,
+      convertedClients: leads.filter((l) => l.stage === 'Booked').length,
+      pendingFollowUps,
+    };
   },
 
   async getLeadById(id: string): Promise<(Lead & { notes: LeadNote[] }) | null> {
@@ -341,6 +435,7 @@ export const crmService = {
           last_name: input.last_name,
           email: input.email || null,
           phone: input.phone,
+          company: input.company || null,
           budget_min: input.budget_min || 0,
           budget_max: input.budget_max || 0,
           preferred_type: input.preferred_type || null,
@@ -378,10 +473,20 @@ export const crmService = {
   },
 
   async updateLeadStage(id: string, stage: LeadStage): Promise<void> {
+    const currentUser = this.getCurrentUser();
     const supabase = createClient();
     if (supabase) {
       try {
+        const { data: existing } = await supabase.from('leads').select('stage').eq('id', id).single();
         await supabase.from('leads').update({ stage, updated_at: new Date().toISOString() }).eq('id', id);
+        if (existing && existing.stage !== stage) {
+          await supabase.from('lead_notes').insert({
+            lead_id: id,
+            author_id: currentUser.id,
+            note: `Stage changed: ${existing.stage} → ${stage}`,
+            activity_type: 'Status Change',
+          });
+        }
         return;
       } catch {
         // Fallback
@@ -391,8 +496,20 @@ export const crmService = {
     crmStore.init();
     const lead = crmStore.leads.find((l) => l.id === id);
     if (lead) {
+      const previousStage = lead.stage;
       lead.stage = stage;
       lead.updated_at = new Date().toISOString();
+      if (previousStage !== stage) {
+        crmStore.notes.unshift({
+          id: 'note-stage-' + Date.now(),
+          lead_id: id,
+          author_id: currentUser.id,
+          note: `Stage changed: ${previousStage} → ${stage}`,
+          activity_type: 'Status Change',
+          created_at: new Date().toISOString(),
+          author_profile: currentUser,
+        });
+      }
       crmStore.persist();
     }
   },
@@ -420,8 +537,15 @@ export const crmService = {
     }
   },
 
-  async addLeadNote(leadId: string, note: string, followUpDate?: string): Promise<LeadNote> {
+  async addLeadNote(
+    leadId: string,
+    note: string,
+    followUpDate?: string,
+    activityType: ActivityType = 'Other',
+    followUpStatus?: FollowUpStatus
+  ): Promise<LeadNote> {
     const currentUser = this.getCurrentUser();
+    const resolvedStatus: FollowUpStatus | null = followUpDate ? followUpStatus || 'Pending' : null;
     const supabase = createClient();
     if (supabase) {
       try {
@@ -436,10 +560,18 @@ export const crmService = {
             author_id: authorUuid,
             note,
             follow_up_date: followUpDate || null,
+            activity_type: activityType,
+            follow_up_status: resolvedStatus,
           })
           .select()
           .single();
-        if (!error && data) return data as LeadNote;
+        if (error) throw new Error(error.message);
+
+        if (resolvedStatus === 'Completed') {
+          await supabase.from('leads').update({ last_contacted_at: new Date().toISOString() }).eq('id', leadId);
+        }
+
+        return data as LeadNote;
       } catch {
         // Fallback
       }
@@ -452,13 +584,272 @@ export const crmService = {
       author_id: currentUser.id,
       note,
       follow_up_date: followUpDate || null,
+      activity_type: activityType,
+      follow_up_status: resolvedStatus,
       created_at: new Date().toISOString(),
       author_profile: currentUser,
     };
 
     crmStore.notes.unshift(newNote);
+
+    if (resolvedStatus === 'Completed') {
+      const lead = crmStore.leads.find((l) => l.id === leadId);
+      if (lead) lead.last_contacted_at = new Date().toISOString();
+    }
+
     crmStore.persist();
     return newNote;
+  },
+
+  async completeFollowUp(noteId: string): Promise<void> {
+    const supabase = createClient();
+    if (supabase) {
+      try {
+        const { data: noteRow } = await supabase.from('lead_notes').select('lead_id').eq('id', noteId).single();
+        await supabase
+          .from('lead_notes')
+          .update({ follow_up_status: 'Completed', is_completed: true, updated_at: new Date().toISOString() })
+          .eq('id', noteId);
+        if (noteRow) {
+          await supabase.from('leads').update({ last_contacted_at: new Date().toISOString() }).eq('id', noteRow.lead_id);
+        }
+        return;
+      } catch {
+        // Fallback
+      }
+    }
+
+    crmStore.init();
+    const existingNote = crmStore.notes.find((n) => n.id === noteId);
+    if (existingNote) {
+      existingNote.follow_up_status = 'Completed';
+      existingNote.is_completed = true;
+      const lead = crmStore.leads.find((l) => l.id === existingNote.lead_id);
+      if (lead) lead.last_contacted_at = new Date().toISOString();
+      crmStore.persist();
+    }
+  },
+
+  async rescheduleFollowUp(noteId: string, newDate: string): Promise<LeadNote> {
+    const currentUser = this.getCurrentUser();
+    const supabase = createClient();
+    if (supabase) {
+      try {
+        const { data: original, error: fetchError } = await supabase
+          .from('lead_notes')
+          .select('*')
+          .eq('id', noteId)
+          .single();
+        if (fetchError || !original) throw new Error(fetchError?.message || 'Follow-up not found.');
+
+        await supabase
+          .from('lead_notes')
+          .update({ follow_up_status: 'Rescheduled', updated_at: new Date().toISOString() })
+          .eq('id', noteId);
+
+        const { data: rescheduled, error: insertError } = await supabase
+          .from('lead_notes')
+          .insert({
+            lead_id: original.lead_id,
+            author_id: currentUser.id,
+            note: `Rescheduled from ${original.follow_up_date ? new Date(original.follow_up_date).toLocaleDateString() : 'previous date'}.`,
+            follow_up_date: newDate,
+            activity_type: original.activity_type || 'Other',
+            follow_up_status: 'Pending',
+            rescheduled_from_id: noteId,
+          })
+          .select()
+          .single();
+        if (insertError) throw new Error(insertError.message);
+        return rescheduled as LeadNote;
+      } catch {
+        // Fallback below
+      }
+    }
+
+    crmStore.init();
+    const original = crmStore.notes.find((n) => n.id === noteId);
+    if (!original) throw new Error('Follow-up not found.');
+    original.follow_up_status = 'Rescheduled';
+
+    const rescheduled: LeadNote = {
+      id: 'note-reschedule-' + Date.now(),
+      lead_id: original.lead_id,
+      author_id: currentUser.id,
+      note: `Rescheduled from ${original.follow_up_date ? new Date(original.follow_up_date).toLocaleDateString() : 'previous date'}.`,
+      follow_up_date: newDate,
+      activity_type: original.activity_type || 'Other',
+      follow_up_status: 'Pending',
+      rescheduled_from_id: noteId,
+      created_at: new Date().toISOString(),
+      author_profile: currentUser,
+    };
+    crmStore.notes.unshift(rescheduled);
+    crmStore.persist();
+    return rescheduled;
+  },
+
+  // Returns calendar-ready events (new leads + scheduled follow-ups) for a date
+  // range — used by the /calendar page for Month/Week/Day/Agenda views.
+  async getCalendarData(filters: {
+    dateFrom: string;
+    dateTo: string;
+    assignedTo?: string | 'All';
+    status?: FollowUpStatus | 'All';
+    activityType?: ActivityType | 'All';
+  }): Promise<CalendarEvent[]> {
+    const events: CalendarEvent[] = [];
+    const supabase = createClient();
+
+    if (supabase) {
+      try {
+        let leadQuery = supabase
+          .from('leads')
+          .select('*, assigned_profile:profiles!assigned_to(*)')
+          .gte('created_at', filters.dateFrom)
+          .lte('created_at', filters.dateTo);
+        if (filters.assignedTo && filters.assignedTo !== 'All') {
+          leadQuery = leadQuery.eq('assigned_to', filters.assignedTo);
+        }
+        const { data: newLeads, error: leadError } = await leadQuery;
+        if (leadError) throw new Error(leadError.message);
+        (newLeads as Lead[] | null)?.forEach((lead) => {
+          events.push({ id: `lead-${lead.id}`, kind: 'new_lead', date: lead.created_at, lead });
+        });
+
+        let noteQuery = supabase
+          .from('lead_notes')
+          .select('*, lead:leads!inner(*, assigned_profile:profiles!assigned_to(*))')
+          .not('follow_up_date', 'is', null)
+          .gte('follow_up_date', filters.dateFrom)
+          .lte('follow_up_date', filters.dateTo);
+        if (filters.assignedTo && filters.assignedTo !== 'All') {
+          noteQuery = noteQuery.eq('lead.assigned_to', filters.assignedTo);
+        }
+        if (filters.status && filters.status !== 'All') {
+          noteQuery = noteQuery.eq('follow_up_status', filters.status);
+        }
+        if (filters.activityType && filters.activityType !== 'All') {
+          noteQuery = noteQuery.eq('activity_type', filters.activityType);
+        }
+        const { data: followUps, error: noteError } = await noteQuery;
+        if (noteError) throw new Error(noteError.message);
+        (followUps as (LeadNote & { lead: Lead })[] | null)?.forEach((note) => {
+          events.push({
+            id: `note-${note.id}`,
+            kind: 'follow_up',
+            date: note.follow_up_date!,
+            lead: note.lead,
+            activityType: note.activity_type,
+            followUpStatus: note.follow_up_status,
+            note: note.note,
+          });
+        });
+
+        return events;
+      } catch {
+        // Fallback below
+      }
+    }
+
+    crmStore.init();
+    const fromTime = new Date(filters.dateFrom).getTime();
+    const toTime = new Date(filters.dateTo).getTime();
+
+    crmStore.leads
+      .filter((l) => {
+        const t = new Date(l.created_at).getTime();
+        if (t < fromTime || t > toTime) return false;
+        if (filters.assignedTo && filters.assignedTo !== 'All' && l.assigned_to !== filters.assignedTo) return false;
+        return true;
+      })
+      .forEach((lead) => {
+        events.push({
+          id: `lead-${lead.id}`,
+          kind: 'new_lead',
+          date: lead.created_at,
+          lead: { ...lead, assigned_profile: crmStore.profiles.find((p) => p.id === lead.assigned_to) || null },
+        });
+      });
+
+    crmStore.notes
+      .filter((n) => {
+        if (!n.follow_up_date) return false;
+        const t = new Date(n.follow_up_date).getTime();
+        if (t < fromTime || t > toTime) return false;
+        const lead = crmStore.leads.find((l) => l.id === n.lead_id);
+        if (!lead) return false;
+        if (filters.assignedTo && filters.assignedTo !== 'All' && lead.assigned_to !== filters.assignedTo) return false;
+        if (filters.status && filters.status !== 'All' && n.follow_up_status !== filters.status) return false;
+        if (filters.activityType && filters.activityType !== 'All' && n.activity_type !== filters.activityType) return false;
+        return true;
+      })
+      .forEach((note) => {
+        const lead = crmStore.leads.find((l) => l.id === note.lead_id)!;
+        events.push({
+          id: `note-${note.id}`,
+          kind: 'follow_up',
+          date: note.follow_up_date!,
+          lead: { ...lead, assigned_profile: crmStore.profiles.find((p) => p.id === lead.assigned_to) || null },
+          activityType: note.activity_type,
+          followUpStatus: note.follow_up_status,
+          note: note.note,
+        });
+      });
+
+    return events;
+  },
+
+  // Per-employee performance comparison for the admin-only /reports page.
+  // Computed client-side over getLeads()/getAllProfiles(), consistent with
+  // the dashboard's existing approach (fetch broad data, aggregate in JS).
+  async getEmployeePerformance(filters?: { dateFrom?: string; dateTo?: string }): Promise<EmployeePerformance[]> {
+    const [profiles, leads] = await Promise.all([
+      this.getAllProfiles(),
+      this.getLeads({ dateFrom: filters?.dateFrom, dateTo: filters?.dateTo }),
+    ]);
+
+    const now = new Date();
+    const todayStart = startOfDay(now).getTime();
+    const weekStart = startOfWeek(now).getTime();
+    const monthStart = startOfMonth(now).getTime();
+
+    const results: EmployeePerformance[] = [];
+
+    for (const profile of profiles) {
+      const repLeads = leads.filter((l) => l.assigned_to === profile.id);
+      if (repLeads.length === 0 && profile.role !== 'sales_rep') continue;
+
+      const nextFollowUps = await this.getNextFollowUps(repLeads.map((l) => l.id));
+      let pendingFollowUps = 0;
+      let overdueFollowUps = 0;
+      for (const note of Object.values(nextFollowUps)) {
+        if (!note) continue;
+        pendingFollowUps++;
+        if (note.follow_up_date && new Date(note.follow_up_date).getTime() < Date.now()) {
+          overdueFollowUps++;
+        }
+      }
+
+      const converted = repLeads.filter((l) => l.stage === 'Booked').length;
+
+      results.push({
+        profile,
+        totalClients: repLeads.length,
+        newToday: repLeads.filter((l) => new Date(l.created_at).getTime() >= todayStart).length,
+        newThisWeek: repLeads.filter((l) => new Date(l.created_at).getTime() >= weekStart).length,
+        newThisMonth: repLeads.filter((l) => new Date(l.created_at).getTime() >= monthStart).length,
+        contacted: repLeads.filter((l) => l.stage === 'Contacted').length,
+        interested: repLeads.filter((l) => l.stage === 'Interested').length,
+        converted,
+        lost: repLeads.filter((l) => l.stage === 'Lost').length,
+        pendingFollowUps,
+        overdueFollowUps,
+        conversionRate: repLeads.length > 0 ? (converted / repLeads.length) * 100 : 0,
+      });
+    }
+
+    return results.sort((a, b) => b.totalClients - a.totalClients);
   },
 
   // --------------------------------------------------------------------------

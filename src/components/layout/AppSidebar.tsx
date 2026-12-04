@@ -10,11 +10,12 @@ import {
   CheckCircle2,
   Shield,
   UserCheck,
-  RotateCcw,
   ChevronsUpDown,
   User,
   LogOut,
   X,
+  CalendarDays,
+  BarChart3,
 } from 'lucide-react';
 import { crmService } from '@/lib/crm-service';
 import { Profile } from '@/lib/types/crm';
@@ -55,23 +56,17 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
     router.push('/login');
   };
 
-  const handleResetData = () => {
-    crmService.resetDemo();
-    toast.info('Demo inventory, leads, and bookings reset to defaults.');
-    window.dispatchEvent(new Event('crm-data-reset'));
-    setTimeout(() => {
-      window.location.reload();
-    }, 400);
-  };
-
   const navItems = [
     { href: '/', label: 'Overview', icon: LayoutDashboard },
     { href: '/leads', label: 'Leads & Pipeline', icon: Users, badge: '7 Stages' },
+    { href: '/calendar', label: 'Calendar', icon: CalendarDays },
     { href: '/properties', label: 'Inventory & Units', icon: Building2 },
     { href: '/bookings', label: 'Bookings Log', icon: CheckCircle2 },
-    { href: '/profile', label: 'Profile & Settings', icon: User },
     ...(currentUser?.role === 'admin'
-      ? [{ href: '/team', label: 'Team Management', icon: Shield }]
+      ? [
+          { href: '/reports', label: 'Reports', icon: BarChart3 },
+          { href: '/team', label: 'Team Management', icon: Shield },
+        ]
       : []),
   ];
 
@@ -151,25 +146,6 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
               );
             })}
           </nav>
-        </div>
-
-        {/* Quick Tools */}
-        <div>
-          <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Tools
-          </div>
-          <div className="space-y-1">
-            <button
-              type="button"
-              onClick={handleResetData}
-              className="w-full flex items-center justify-between px-4 py-3 text-xs font-medium rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer text-left"
-            >
-              <div className="flex items-center gap-2.5">
-                <RotateCcw className="h-4 w-4 text-muted-foreground" />
-                <span>Reset Demo Seed Data</span>
-              </div>
-            </button>
-          </div>
         </div>
 
         <Separator />

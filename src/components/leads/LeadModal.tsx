@@ -35,6 +35,7 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [company, setCompany] = useState('');
   const [budgetMin, setBudgetMin] = useState('300000');
   const [budgetMax, setBudgetMax] = useState('600000');
   const [preferredType, setPreferredType] = useState('2BHK');
@@ -68,6 +69,7 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
         last_name: lastName,
         email: email || null,
         phone,
+        company: company || null,
         budget_min: parseFloat(budgetMin) || 0,
         budget_max: parseFloat(budgetMax) || 0,
         preferred_type: preferredType,
@@ -82,6 +84,7 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
       setLastName('');
       setEmail('');
       setPhone('');
+      setCompany('');
       if (onSuccess) onSuccess(created);
       onClose();
     } catch {
@@ -163,6 +166,18 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
                 placeholder="client@domain.com"
               />
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="company" className="text-xs font-semibold text-foreground">
+              Company
+            </Label>
+            <Input
+              id="company"
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              placeholder="e.g. Capital Group Ltd."
+            />
           </div>
 
           {/* Budget Range */}
@@ -251,7 +266,12 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
               </Label>
               <Select value={assignedTo} onValueChange={(val) => val && setAssignedTo(val)}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select sales rep..." />
+                  <SelectValue placeholder="Select sales rep...">
+                    {(val: string) => {
+                      const p = profiles.find((profile) => profile.id === val);
+                      return p ? `${p.full_name} (${p.role === 'admin' ? 'Admin' : 'Rep'})` : 'Select sales rep...';
+                    }}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {profiles.map((p) => (

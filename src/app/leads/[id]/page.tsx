@@ -1,13 +1,15 @@
 'use client';
 
 import React, { useState, useEffect, use } from 'react';
-import { Lead, LeadNote, LeadStage, LEAD_STAGES, Profile } from '@/lib/types/crm';
+import { Lead, LeadNote, LeadStage, LEAD_STAGES, Profile, ActivityType, ACTIVITY_TYPES } from '@/lib/types/crm';
 import { crmService } from '@/lib/crm-service';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { StageBadge } from '@/components/leads/StageBadge';
+import { FollowUpStatusBadge } from '@/components/leads/FollowUpStatusBadge';
 import { BookingModal } from '@/components/bookings/BookingModal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/common/DatePicker';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -28,9 +30,28 @@ import {
   Send,
   Building,
   UserCheck,
+  History,
+  RotateCcw,
+  X,
+  PhoneCall,
+  Users as UsersIcon,
+  MessageSquare,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
+
+const ACTIVITY_ICON: Record<string, typeof Phone> = {
+  Call: PhoneCall,
+  Meeting: UsersIcon,
+  Email: Mail,
+  WhatsApp: MessageSquare,
+  Other: Calendar,
+};
+
+function isOverdueDate(iso?: string | null): boolean {
+  if (!iso) return false;
+  return new Date(iso).getTime() < Date.now();
+}
 
 export default function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -40,8 +61,12 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [noteText, setNoteText] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
+  const [activityType, setActivityType] = useState<ActivityType>('Call');
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
+  const [reschedulingNoteId, setReschedulingNoteId] = useState<string | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState('');
+  const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   useEffect(() => {
     loadLeadData();
@@ -76,7 +101,8 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
       await crmService.addLeadNote(
         lead.id,
         noteText,
-        followUpDate ? new Date(followUpDate).toISOString() : undefined
+        followUpDate ? new Date(followUpDate).toISOString() : undefined,
+        activityType
       );
       toast.success('Note & follow-up saved to timeline.');
       setNoteText('');
@@ -86,6 +112,43 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
       toast.error('Failed to save note.');
     } finally {
       setSavingNote(false);
+    }
+  };
+
+  const handleCompleteFollowUp = async (noteId: string) => {
+    setActionLoadingId(noteId);
+    try {
+      await crmService.completeFollowUp(noteId);
+      toast.success('Follow-up marked as completed.');
+      loadLeadData();
+    } catch {
+      toast.error('Failed to update follow-up.');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleStartReschedule = (noteId: string, currentDate?: string | null) => {
+    setReschedulingNoteId(noteId);
+    setRescheduleDate(currentDate ? new Date(currentDate).toISOString().slice(0, 10) : '');
+  };
+
+  const handleConfirmReschedule = async (noteId: string) => {
+    if (!rescheduleDate) {
+      toast.error('Pick a new follow-up date first.');
+      return;
+    }
+    setActionLoadingId(noteId);
+    try {
+      await crmService.rescheduleFollowUp(noteId, new Date(rescheduleDate).toISOString());
+      toast.success('Follow-up rescheduled.');
+      setReschedulingNoteId(null);
+      setRescheduleDate('');
+      loadLeadData();
+    } catch {
+      toast.error('Failed to reschedule follow-up.');
+    } finally {
+      setActionLoadingId(null);
     }
   };
 
@@ -211,7 +274,12 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                     onValueChange={(val) => val && handleAssignChange(val)}
                   >
                     <SelectTrigger className="w-full text-xs h-8 bg-muted/30">
-                      <SelectValue placeholder="Unassigned" />
+                      <SelectValue placeholder="Unassigned">
+                        {(val: string) => {
+                          const p = profiles.find((profile) => profile.id === val);
+                          return p ? `${p.full_name} (${p.role === 'admin' ? 'Admin' : 'Rep'})` : 'Unassigned';
+                        }}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {profiles.map((p) => (
@@ -247,18 +315,26 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                   />
 
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                    <div className="flex items-center gap-2">
-                      <Label htmlFor="nextFollowUp" className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Label className="text-xs font-medium text-muted-foreground">Activity:</Label>
+                      <Select value={activityType} onValueChange={(val) => val && setActivityType(val as ActivityType)}>
+                        <SelectTrigger className="w-auto text-xs h-8 bg-muted/30 min-w-[110px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {ACTIVITY_TYPES.map((t) => (
+                            <SelectItem key={t} value={t} className="text-xs">
+                              {t}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+
+                      <Label className="text-xs font-medium text-muted-foreground flex items-center gap-1">
                         <Clock className="h-3.5 w-3.5" />
                         Next Follow-Up:
                       </Label>
-                      <Input
-                        id="nextFollowUp"
-                        type="date"
-                        value={followUpDate}
-                        onChange={(e) => setFollowUpDate(e.target.value)}
-                        className="w-auto text-xs h-8 bg-muted/30"
-                      />
+                      <DatePicker value={followUpDate} onChange={setFollowUpDate} placeholder="Pick a date" className="h-8" />
                     </div>
 
                     <Button
@@ -289,40 +365,124 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                   </p>
                 ) : (
                   <div className="relative pl-6 space-y-4 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-border">
-                    {lead.notes.map((note) => (
-                      <div key={note.id} className="relative">
-                        <div className="absolute -left-6 top-1.5 h-2.5 w-2.5 rounded-full border border-background bg-primary" />
+                    {lead.notes.map((note) => {
+                      const isStatusChange = note.activity_type === 'Status Change';
+                      const overdue = note.follow_up_status === 'Pending' && isOverdueDate(note.follow_up_date);
+                      const ActivityIcon = ACTIVITY_ICON[note.activity_type || 'Other'] || Calendar;
+                      const isRescheduling = reschedulingNoteId === note.id;
 
-                        <div className="bg-muted/30 p-3 rounded-lg border border-border/60 text-xs space-y-1.5">
-                          <div className="flex items-center justify-between text-muted-foreground">
-                            <span className="font-semibold text-foreground">
-                              {note.author_profile?.full_name || 'Sales Representative'}
-                            </span>
-                            <span className="text-[10px]">
-                              {new Date(note.created_at).toLocaleString([], {
-                                month: 'short',
-                                day: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </span>
-                          </div>
-
-                          <p className="text-foreground leading-relaxed">
-                            {note.note}
-                          </p>
-
-                          {note.follow_up_date && (
-                            <div className="pt-1 flex items-center gap-1 text-[11px] text-amber-800 dark:text-amber-300 font-medium bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded w-fit border border-amber-200 dark:border-amber-800">
-                              <Calendar className="h-3 w-3 text-amber-600" />
-                              <span>
-                                Scheduled Follow-up: {new Date(note.follow_up_date).toLocaleDateString()}
+                      if (isStatusChange) {
+                        return (
+                          <div key={note.id} className="relative">
+                            <div className="absolute -left-6 top-1.5 h-2.5 w-2.5 rounded-full border border-background bg-muted-foreground/50" />
+                            <div className="flex items-center gap-2 text-[11px] text-muted-foreground italic py-1">
+                              <History className="h-3.5 w-3.5 shrink-0" />
+                              <span>{note.note}</span>
+                              <span className="text-[10px] not-italic ml-auto whitespace-nowrap">
+                                {new Date(note.created_at).toLocaleDateString()}
                               </span>
                             </div>
-                          )}
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div key={note.id} className="relative">
+                          <div className={`absolute -left-6 top-1.5 h-2.5 w-2.5 rounded-full border border-background ${overdue ? 'bg-red-500' : 'bg-primary'}`} />
+
+                          <div className="bg-muted/30 p-3 rounded-lg border border-border/60 text-xs space-y-1.5">
+                            <div className="flex items-center justify-between text-muted-foreground">
+                              <span className="font-semibold text-foreground flex items-center gap-1.5">
+                                <ActivityIcon className="h-3.5 w-3.5 text-muted-foreground" />
+                                {note.author_profile?.full_name || 'Sales Representative'}
+                                <span className="font-normal text-muted-foreground/80">· {note.activity_type || 'Other'}</span>
+                              </span>
+                              <span className="text-[10px]">
+                                {new Date(note.created_at).toLocaleString([], {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+
+                            <p className="text-foreground leading-relaxed">
+                              {note.note}
+                            </p>
+
+                            {note.follow_up_date && (
+                              <div className="pt-1 flex flex-wrap items-center gap-2">
+                                <div
+                                  className={`flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded w-fit border ${
+                                    overdue
+                                      ? 'text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800'
+                                      : 'text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800'
+                                  }`}
+                                >
+                                  <Calendar className="h-3 w-3" />
+                                  <span>
+                                    Follow-up: {new Date(note.follow_up_date).toLocaleDateString()}{overdue ? ' (overdue)' : ''}
+                                  </span>
+                                </div>
+                                {note.follow_up_status && <FollowUpStatusBadge status={note.follow_up_status} />}
+
+                                {note.follow_up_status === 'Pending' && !isRescheduling && (
+                                  <div className="flex items-center gap-1.5 ml-auto">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={actionLoadingId === note.id}
+                                      onClick={() => handleCompleteFollowUp(note.id)}
+                                      className="h-6 text-[11px] px-2 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
+                                    >
+                                      <CheckCircle2 className="h-3 w-3 mr-1" />
+                                      Complete
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      disabled={actionLoadingId === note.id}
+                                      onClick={() => handleStartReschedule(note.id, note.follow_up_date)}
+                                      className="h-6 text-[11px] px-2"
+                                    >
+                                      <RotateCcw className="h-3 w-3 mr-1" />
+                                      Reschedule
+                                    </Button>
+                                  </div>
+                                )}
+
+                                {isRescheduling && (
+                                  <div className="flex items-center gap-1.5 ml-auto">
+                                    <DatePicker value={rescheduleDate} onChange={setRescheduleDate} placeholder="New date" className="h-6 text-[11px]" />
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      disabled={actionLoadingId === note.id}
+                                      onClick={() => handleConfirmReschedule(note.id)}
+                                      className="h-6 text-[11px] px-2"
+                                    >
+                                      Confirm
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => setReschedulingNoteId(null)}
+                                      className="h-6 w-6 p-0"
+                                    >
+                                      <X className="h-3 w-3" />
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </CardContent>

@@ -8,6 +8,7 @@ import { BookingModal } from '@/components/bookings/BookingModal';
 import { LeadModal } from '@/components/leads/LeadModal';
 import { ConcurrencyTestModal } from '@/components/properties/ConcurrencyTestModal';
 import { StageBadge } from '@/components/leads/StageBadge';
+import { Pipeline3DBarChart } from '@/components/dashboard/Pipeline3DBarChart';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -82,7 +83,31 @@ export default function DashboardPage() {
   const selectedStageCount = metrics.leadsByStage[selectedPipelineStage] || 0;
   const selectedStagePercentage =
     metrics.totalLeads > 0 ? (selectedStageCount / metrics.totalLeads) * 100 : 0;
-  const peakStageCount = Math.max(...LEAD_STAGES.map((stage) => metrics.leadsByStage[stage] || 0), 1);
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todayEnd = new Date(todayStart);
+  todayEnd.setHours(23, 59, 59, 999);
+
+  const followUpBuckets = {
+    overdue: metrics.upcomingFollowUps.filter(
+      (item) => item.follow_up_date && new Date(item.follow_up_date).getTime() < todayStart.getTime()
+    ),
+    today: metrics.upcomingFollowUps.filter(
+      (item) =>
+        item.follow_up_date &&
+        new Date(item.follow_up_date).getTime() >= todayStart.getTime() &&
+        new Date(item.follow_up_date).getTime() <= todayEnd.getTime()
+    ),
+    upcoming: metrics.upcomingFollowUps.filter(
+      (item) => item.follow_up_date && new Date(item.follow_up_date).getTime() > todayEnd.getTime()
+    ),
+  };
+
+  const pipelineBarData = LEAD_STAGES.map((stage) => ({
+    stage,
+    count: metrics.leadsByStage[stage] || 0,
+    color: STAGE_CONFIG[stage].stroke,
+  }));
 
   let accumulatedPercentage = 0;
   const pieSlices = LEAD_STAGES.map((stage) => {
@@ -238,15 +263,15 @@ export default function DashboardPage() {
 
         {/* 2-Column Section: Pipeline Distribution + Recent Bookings */}
         <div className="grid gap-4 grid-cols-1 lg:grid-cols-7">
-          {/* Pipeline Stage Funnel (4 Cols) */}
-          <Card className="lg:col-span-4 shadow-2xs overflow-hidden">
+          {/* Pipeline 3D Bar Chart (4 Cols) */}
+          <Card className="lg:col-span-4 shadow-2xs">
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
                 <CardTitle className="text-sm font-semibold text-foreground">
-                  Sales Pipeline Breakdown
+                  Sales Pipeline Performance
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Distribution of leads across the 7 progression stages.
+                  Lead volume by stage — click a bar to inspect it.
                 </CardDescription>
               </div>
               <Link
@@ -257,119 +282,40 @@ export default function DashboardPage() {
               </Link>
             </CardHeader>
             <CardContent className="pt-2">
-              <div className="grid gap-5 grid-cols-1 xl:grid-cols-[1.25fr_0.75fr]">
-                <div className="space-y-2.5">
-                  {LEAD_STAGES.map((stage, index) => {
-                    const count = metrics.leadsByStage[stage] || 0;
-                    const totalPercentage =
-                      metrics.totalLeads > 0 ? (count / metrics.totalLeads) * 100 : 0;
-                    const relativeWidth = Math.max((count / peakStageCount) * 100, count > 0 ? 12 : 4);
-                    const isSelected = selectedPipelineStage === stage;
+              <div className="grid gap-5 grid-cols-1 xl:grid-cols-[1.25fr_0.75fr] xl:items-center">
+                <Pipeline3DBarChart
+                  data={pipelineBarData}
+                  selected={selectedPipelineStage}
+                  onSelect={setSelectedPipelineStage}
+                />
 
-                    return (
-                      <button
-                        key={stage}
-                        type="button"
-                        onClick={() => setSelectedPipelineStage(stage)}
-                        className={`group w-full rounded-2xl border p-3 text-left transition-all ${
-                          isSelected
-                            ? 'border-foreground bg-primary text-primary-foreground shadow-sm'
-                            : 'border-transparent bg-muted/45 hover:border-foreground/15 hover:bg-card'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span
-                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                                isSelected
-                                  ? 'bg-primary-foreground text-primary'
-                                  : 'bg-background text-foreground ring-1 ring-border'
-                              }`}
-                            >
-                              {index + 1}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold">{stage}</p>
-                              <p className={`text-[11px] ${isSelected ? 'text-primary-foreground/60' : 'text-muted-foreground'}`}>
-                                {totalPercentage.toFixed(0)}% of all leads
-                              </p>
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <div className="text-lg font-bold leading-none">{count}</div>
-                            <div className={`text-[10px] ${isSelected ? 'text-primary-foreground/60' : 'text-muted-foreground'}`}>
-                              Leads
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className={`mt-3 h-2.5 rounded-full overflow-hidden ${isSelected ? 'bg-primary-foreground/15' : 'bg-background'}`}>
-                          <div
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              isSelected ? 'bg-primary-foreground' : 'bg-foreground'
-                            }`}
-                            style={{ width: `${relativeWidth}%` }}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="rounded-3xl border border-border/70 bg-muted/35 p-5 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                          Selected Stage
-                        </p>
-                        <h3 className="mt-1 text-xl font-bold text-foreground">
-                          {selectedPipelineStage}
-                        </h3>
-                      </div>
-                      <span className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
-                        {selectedStagePercentage.toFixed(0)}%
-                      </span>
-                    </div>
-
-                    <div className="mt-6">
-                      <div className="text-5xl font-bold tracking-tight text-foreground">
-                        {selectedStageCount}
-                      </div>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        leads currently in this stage
+                <div className="rounded-3xl border border-border/70 bg-muted/35 p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
+                        Selected Stage
                       </p>
+                      <h3 className="mt-1 text-xl font-bold text-foreground">
+                        {selectedPipelineStage}
+                      </h3>
                     </div>
+                    <span className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
+                      {selectedStagePercentage.toFixed(0)}%
+                    </span>
                   </div>
 
-                  <div className="mt-8 space-y-3">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>Total pipeline</span>
-                      <span className="font-semibold text-foreground">{metrics.totalLeads} leads</span>
+                  <div className="mt-6">
+                    <div className="text-5xl font-bold tracking-tight text-foreground">
+                      {selectedStageCount}
                     </div>
-                    <div className="grid grid-cols-7 gap-1.5">
-                      {LEAD_STAGES.map((stage) => {
-                        const count = metrics.leadsByStage[stage] || 0;
-                        const height = Math.max((count / peakStageCount) * 72, count > 0 ? 18 : 8);
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      leads currently in this stage
+                    </p>
+                  </div>
 
-                        return (
-                          <button
-                            key={stage}
-                            type="button"
-                            onClick={() => setSelectedPipelineStage(stage)}
-                            title={`${stage}: ${count} leads`}
-                            className="flex h-20 items-end justify-center rounded-xl bg-background px-1 transition hover:bg-card"
-                          >
-                            <span
-                              className={`w-full rounded-t-full transition-all ${
-                                selectedPipelineStage === stage ? 'bg-primary' : 'bg-muted-foreground/35'
-                              }`}
-                              style={{ height }}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
+                  <div className="mt-6 pt-4 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground">
+                    <span>Total pipeline</span>
+                    <span className="font-semibold text-foreground">{metrics.totalLeads} leads</span>
                   </div>
                 </div>
               </div>
@@ -556,42 +502,60 @@ export default function DashboardPage() {
               </p>
             ) : (
               <div className="divide-y divide-border/60">
-                {metrics.upcomingFollowUps.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-muted/30 transition-colors"
-                  >
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        {item.lead ? (
-                          <Link
-                            href={`/leads/${item.lead.id}`}
-                            className="font-bold text-xs text-foreground hover:text-primary transition"
-                          >
-                            {item.lead.first_name} {item.lead.last_name}
-                          </Link>
-                        ) : (
-                          <span className="font-bold text-xs text-foreground">Prospect</span>
-                        )}
-                        {item.lead?.stage && <StageBadge stage={item.lead.stage} />}
+                {(
+                  [
+                    { key: 'overdue', label: 'Overdue', items: followUpBuckets.overdue, dueClass: 'text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800' },
+                    { key: 'today', label: 'Today', items: followUpBuckets.today, dueClass: 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800' },
+                    { key: 'upcoming', label: 'Upcoming', items: followUpBuckets.upcoming, dueClass: 'text-muted-foreground bg-muted border-border' },
+                  ] as const
+                )
+                  .filter((bucket) => bucket.items.length > 0)
+                  .map((bucket) => (
+                    <div key={bucket.key}>
+                      <div className="px-4 pt-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                        {bucket.label}
+                        <Badge variant="outline" className="text-[10px] font-semibold">
+                          {bucket.items.length}
+                        </Badge>
                       </div>
-                      <p className="text-xs text-muted-foreground line-clamp-1">{item.note}</p>
-                    </div>
+                      {bucket.items.map((item) => (
+                        <div
+                          key={item.id}
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-muted/30 transition-colors"
+                        >
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              {item.lead ? (
+                                <Link
+                                  href={`/leads/${item.lead.id}`}
+                                  className="font-bold text-xs text-foreground hover:text-primary transition"
+                                >
+                                  {item.lead.first_name} {item.lead.last_name}
+                                </Link>
+                              ) : (
+                                <span className="font-bold text-xs text-foreground">Prospect</span>
+                              )}
+                              {item.lead?.stage && <StageBadge stage={item.lead.stage} />}
+                            </div>
+                            <p className="text-xs text-muted-foreground line-clamp-1">{item.note}</p>
+                          </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800">
-                        Due: {item.follow_up_date ? new Date(item.follow_up_date).toLocaleDateString() : 'Today'}
-                      </span>
-                      {item.lead && (
-                        <Link href={`/leads/${item.lead.id}`}>
-                          <Button variant="ghost" size="sm" className="h-7 text-xs flex items-center gap-1">
-                            Details <ChevronRight className="h-3 w-3" />
-                          </Button>
-                        </Link>
-                      )}
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className={`text-[11px] font-medium px-2 py-0.5 rounded border ${bucket.dueClass}`}>
+                              Due: {item.follow_up_date ? new Date(item.follow_up_date).toLocaleDateString() : 'Today'}
+                            </span>
+                            {item.lead && (
+                              <Link href={`/leads/${item.lead.id}`}>
+                                <Button variant="ghost" size="sm" className="h-7 text-xs flex items-center gap-1">
+                                  Details <ChevronRight className="h-3 w-3" />
+                                </Button>
+                              </Link>
+                            )}
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  </div>
-                ))}
+                  ))}
               </div>
             )}
           </CardContent>
