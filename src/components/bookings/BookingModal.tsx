@@ -192,7 +192,7 @@ export function BookingModal({
               Select Customer / Lead
             </Label>
             <Select value={selectedLeadId} onValueChange={(val) => val && setSelectedLeadId(val)}>
-              <SelectTrigger className="w-full bg-muted/50">
+              <SelectTrigger size="lg" className="w-full bg-muted/50">
                 <span className="truncate text-left">
                   {currentLead ? getLeadLabel(currentLead) : 'Choose a lead...'}
                 </span>
@@ -220,7 +220,7 @@ export function BookingModal({
               Select Available Unit
             </Label>
             <Select value={selectedUnitId} onValueChange={(val) => val && handleUnitChange(val)}>
-              <SelectTrigger className="w-full bg-muted/50">
+              <SelectTrigger size="lg" className="w-full bg-muted/50">
                 <span className="truncate text-left">
                   {currentUnit ? getUnitLabel(currentUnit) : 'Choose an available unit...'}
                 </span>
@@ -260,7 +260,7 @@ export function BookingModal({
               onChange={(e) => setBookingAmount(e.target.value)}
               placeholder="e.g. 25000"
               required
-              className="bg-muted/50"
+              className="h-10 bg-muted/50"
             />
           </div>
 
@@ -275,7 +275,7 @@ export function BookingModal({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Payment mode, receipt #, special terms..."
-              className="bg-muted/50"
+              className="h-10 bg-muted/50"
             />
           </div>
 

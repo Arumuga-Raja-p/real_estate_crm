@@ -36,6 +36,7 @@ import {
   PhoneCall,
   Users as UsersIcon,
   MessageSquare,
+  StickyNote,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -296,6 +297,27 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
 
           {/* Right Column: Interaction Timeline & Notes */}
           <div className="lg:col-span-2 space-y-6">
+            {/* Client Notes captured while adding the lead */}
+            <Card className="shadow-2xs">
+              <CardHeader className="pb-3 border-b border-border/60">
+                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <StickyNote className="h-3.5 w-3.5" />
+                  Client Notes
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-4">
+                {lead.client_notes ? (
+                  <p className="text-xs text-foreground whitespace-pre-wrap leading-relaxed">
+                    {lead.client_notes}
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground italic">
+                    No client notes added for this lead.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+
             {/* Add Note Card */}
             <Card className="shadow-2xs">
               <CardHeader className="pb-3 border-b border-border/60">

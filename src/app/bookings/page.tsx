@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { motion } from 'motion/react';
 import { Booking } from '@/lib/types/crm';
 import { crmService } from '@/lib/crm-service';
 import { DashboardShell } from '@/components/layout/DashboardShell';
@@ -8,6 +9,7 @@ import { BookingModal } from '@/components/bookings/BookingModal';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Count } from '@/components/dashboard/Count';
 import {
   Table,
   TableBody,
@@ -25,6 +27,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import Link from 'next/link';
+
+const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export default function BookingsPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -65,7 +69,13 @@ export default function BookingsPage() {
       <div className="space-y-5 sm:space-y-6">
         {/* Metric Cards */}
         <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-          <Card className="shadow-2xs">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.02 }}
+            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="shadow-2xs rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Total Closed Deals
@@ -74,15 +84,22 @@ export default function BookingsPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
-                {bookings.length} Units
+                <Count value={bookings.length} format={(n) => `${Math.round(n)} Units`} duration={1.1} delay={0.15} />
               </div>
               <p className="text-xs text-muted-foreground mt-1">
                 Zero double-booking conflicts guaranteed
               </p>
             </CardContent>
           </Card>
+          </motion.div>
 
-          <Card className="shadow-2xs">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.1 }}
+            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="shadow-2xs rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Total Inventory Value
@@ -91,15 +108,22 @@ export default function BookingsPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
-                ${totalClosedValue.toLocaleString()}
+                <Count value={totalClosedValue} format={(n) => `$${Math.round(n).toLocaleString()}`} duration={1.1} delay={0.2} />
               </div>
               <p className="text-xs text-muted-foreground mt-1">
                 Aggregate property value reserved
               </p>
             </CardContent>
           </Card>
+          </motion.div>
 
-          <Card className="shadow-2xs">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.18 }}
+            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="shadow-2xs rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Secured Token Advances
@@ -108,13 +132,14 @@ export default function BookingsPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-emerald-600">
-                ${totalTokensCollected.toLocaleString()}
+                <Count value={totalTokensCollected} format={(n) => `$${Math.round(n).toLocaleString()}`} duration={1.1} delay={0.25} />
               </div>
               <p className="text-xs text-muted-foreground mt-1">
                 Total non-refundable booking tokens
               </p>
             </CardContent>
           </Card>
+          </motion.div>
         </div>
 
         {/* Bookings Table */}

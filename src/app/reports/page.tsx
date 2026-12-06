@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { motion } from 'motion/react';
 import { crmService } from '@/lib/crm-service';
 import { EmployeePerformance, Profile } from '@/lib/types/crm';
 import { DashboardShell } from '@/components/layout/DashboardShell';
+import { Count } from '@/components/dashboard/Count';
 import {
   Table,
   TableBody,
@@ -19,6 +21,8 @@ import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ChevronRight, Users, TrendingUp, CalendarClock, AlertTriangle } from 'lucide-react';
 import Link from 'next/link';
+
+const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export default function ReportsPage() {
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
@@ -97,50 +101,86 @@ export default function ReportsPage() {
 
         {/* Summary Row */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Card className="shadow-2xs">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.02 }}
+            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="shadow-2xs rounded-[20px]">
             <CardContent className="p-3.5 flex items-center gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 shrink-0">
                 <Users className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-lg font-bold text-foreground leading-none">{totals.totalClients}</div>
+                <div className="text-lg font-bold text-foreground leading-none">
+                  <Count value={totals.totalClients} format={(n) => `${Math.round(n)}`} duration={1} delay={0.15} />
+                </div>
                 <div className="text-[11px] text-muted-foreground mt-0.5">Total Clients</div>
               </div>
             </CardContent>
           </Card>
-          <Card className="shadow-2xs">
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.08 }}
+            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="shadow-2xs rounded-[20px]">
             <CardContent className="p-3.5 flex items-center gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 shrink-0">
                 <TrendingUp className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-lg font-bold text-foreground leading-none">{overallConversion.toFixed(1)}%</div>
+                <div className="text-lg font-bold text-foreground leading-none">
+                  <Count value={overallConversion} format={(n) => `${n.toFixed(1)}%`} duration={1} delay={0.2} />
+                </div>
                 <div className="text-[11px] text-muted-foreground mt-0.5">Overall Conversion</div>
               </div>
             </CardContent>
           </Card>
-          <Card className="shadow-2xs">
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.14 }}
+            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="shadow-2xs rounded-[20px]">
             <CardContent className="p-3.5 flex items-center gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 shrink-0">
                 <CalendarClock className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-lg font-bold text-foreground leading-none">{totals.pendingFollowUps}</div>
+                <div className="text-lg font-bold text-foreground leading-none">
+                  <Count value={totals.pendingFollowUps} format={(n) => `${Math.round(n)}`} duration={1} delay={0.25} />
+                </div>
                 <div className="text-[11px] text-muted-foreground mt-0.5">Pending Follow-ups</div>
               </div>
             </CardContent>
           </Card>
-          <Card className="shadow-2xs">
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.2 }}
+            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="shadow-2xs rounded-[20px]">
             <CardContent className="p-3.5 flex items-center gap-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-100 dark:bg-red-950 text-red-700 dark:text-red-300 shrink-0">
                 <AlertTriangle className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-lg font-bold text-foreground leading-none">{totals.overdueFollowUps}</div>
+                <div className="text-lg font-bold text-foreground leading-none">
+                  <Count value={totals.overdueFollowUps} format={(n) => `${Math.round(n)}`} duration={1} delay={0.3} />
+                </div>
                 <div className="text-[11px] text-muted-foreground mt-0.5">Overdue Follow-ups</div>
               </div>
             </CardContent>
           </Card>
+          </motion.div>
         </div>
 
         {/* Comparison Table */}

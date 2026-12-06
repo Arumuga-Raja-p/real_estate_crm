@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, Suspense, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Building, Project, ProjectStatus, PropertyUnit, UnitType } from '@/lib/types/crm';
+import { Building, Project, ProjectStatus, ProjectType, PROJECT_TYPES, PropertyUnit, UnitType } from '@/lib/types/crm';
 import { crmService } from '@/lib/crm-service';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { BookingModal } from '@/components/bookings/BookingModal';
@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import {
   Dialog,
@@ -51,6 +52,8 @@ function PropertiesContent() {
   const [propertyLocation, setPropertyLocation] = useState('');
   const [propertyCity, setPropertyCity] = useState('');
   const [propertyStatus, setPropertyStatus] = useState<ProjectStatus>('Under Construction');
+  const [propertyType, setPropertyType] = useState<ProjectType>('Apartment');
+  const [propertyNotes, setPropertyNotes] = useState('');
   const [propertyBuildingName, setPropertyBuildingName] = useState('');
   const [propertyTotalFloors, setPropertyTotalFloors] = useState('');
   const [isCreatingProperty, setIsCreatingProperty] = useState(false);
@@ -115,6 +118,8 @@ function PropertiesContent() {
     setPropertyLocation('');
     setPropertyCity('');
     setPropertyStatus('Under Construction');
+    setPropertyType('Apartment');
+    setPropertyNotes('');
     setPropertyBuildingName('');
     setPropertyTotalFloors('');
   };
@@ -141,6 +146,8 @@ function PropertiesContent() {
         location: propertyLocation.trim(),
         city: propertyCity.trim(),
         status: propertyStatus,
+        propertyType,
+        notes: propertyNotes,
         buildingName: propertyBuildingName.trim(),
         totalFloors,
       });
@@ -276,9 +283,9 @@ function PropertiesContent() {
                     : 'border-border/70 bg-card hover:border-foreground/20 hover:shadow-2xs'
                 }`}
               >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h3 className="font-semibold text-sm text-foreground group-hover:text-primary transition">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-sm text-foreground group-hover:text-primary transition truncate">
                       {proj.name}
                     </h3>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
@@ -286,17 +293,30 @@ function PropertiesContent() {
                       <span>{proj.location}, {proj.city}</span>
                     </div>
                   </div>
-                  <Badge
-                    variant="outline"
-                    className={`text-[10px] ${
-                      proj.status === 'Ready to Move'
-                        ? 'border-border bg-background text-foreground'
-                        : 'border-border bg-muted text-foreground'
-                    }`}
-                  >
-                    {proj.status}
-                  </Badge>
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] ${
+                        proj.status === 'Ready to Move'
+                          ? 'border-border bg-background text-foreground'
+                          : 'border-border bg-muted text-foreground'
+                      }`}
+                    >
+                      {proj.status}
+                    </Badge>
+                    {proj.property_type && (
+                      <Badge variant="outline" className="text-[10px] border-border bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300">
+                        {proj.property_type}
+                      </Badge>
+                    )}
+                  </div>
                 </div>
+
+                {proj.description && (
+                  <p className="mt-2 text-[11px] text-muted-foreground line-clamp-2" title={proj.description}>
+                    {proj.description}
+                  </p>
+                )}
 
                 <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground">
                   <div className="flex items-center gap-1">
@@ -502,20 +522,21 @@ function PropertiesContent() {
       />
 
       <Dialog open={isAddPropertyModalOpen} onOpenChange={(open) => !open && setIsAddPropertyModalOpen(false)}>
-        <DialogContent className="sm:max-w-[560px] w-[calc(100vw-2rem)] max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
+        <DialogContent className="sm:max-w-[640px] w-[calc(100vw-2rem)] max-h-[92dvh] overflow-y-auto sm:max-h-none sm:overflow-y-visible p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle>Add Property</DialogTitle>
             <DialogDescription>
-              Create a new project card with its first tower or phase.
+              Create a new project card with its type, notes and first tower or phase.
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleCreateProperty} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <form onSubmit={handleCreateProperty} className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">
                 <Label htmlFor="propertyName" className="text-xs">Property Name</Label>
                 <Input
                   id="propertyName"
+                  className="h-10"
                   value={propertyName}
                   onChange={(event) => setPropertyName(event.target.value)}
                   placeholder="Emerald Eco Villas"
@@ -524,12 +545,31 @@ function PropertiesContent() {
               </div>
 
               <div className="space-y-1.5">
+                <Label className="text-xs">Property Type</Label>
+                <Select
+                  value={propertyType}
+                  onValueChange={(val) => val && setPropertyType(val as ProjectType)}
+                >
+                  <SelectTrigger size="lg" className="w-full bg-muted/30">
+                    <span className="truncate text-left">{propertyType}</span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PROJECT_TYPES.map((type) => (
+                      <SelectItem key={type} value={type}>
+                        {type}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
                 <Label className="text-xs">Status</Label>
                 <Select
                   value={propertyStatus}
                   onValueChange={(val) => val && setPropertyStatus(val as ProjectStatus)}
                 >
-                  <SelectTrigger className="w-full bg-muted/30">
+                  <SelectTrigger size="lg" className="w-full bg-muted/30">
                     <span className="truncate text-left">{propertyStatus}</span>
                   </SelectTrigger>
                   <SelectContent>
@@ -548,6 +588,7 @@ function PropertiesContent() {
                 <Label htmlFor="propertyLocation" className="text-xs">Address / Location</Label>
                 <Input
                   id="propertyLocation"
+                  className="h-10"
                   value={propertyLocation}
                   onChange={(event) => setPropertyLocation(event.target.value)}
                   placeholder="12 Greenwood Valley"
@@ -559,6 +600,7 @@ function PropertiesContent() {
                 <Label htmlFor="propertyCity" className="text-xs">City / Area</Label>
                 <Input
                   id="propertyCity"
+                  className="h-10"
                   value={propertyCity}
                   onChange={(event) => setPropertyCity(event.target.value)}
                   placeholder="Suburbs"
@@ -572,6 +614,7 @@ function PropertiesContent() {
                 <Label htmlFor="propertyBuildingName" className="text-xs">First Tower / Phase</Label>
                 <Input
                   id="propertyBuildingName"
+                  className="h-10"
                   value={propertyBuildingName}
                   onChange={(event) => setPropertyBuildingName(event.target.value)}
                   placeholder="Phase 1"
@@ -583,6 +626,7 @@ function PropertiesContent() {
                 <Label htmlFor="propertyTotalFloors" className="text-xs">Total Floors</Label>
                 <Input
                   id="propertyTotalFloors"
+                  className="h-10"
                   type="number"
                   min="1"
                   value={propertyTotalFloors}
@@ -593,7 +637,19 @@ function PropertiesContent() {
               </div>
             </div>
 
-            <DialogFooter className="pt-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="propertyNotes" className="text-xs">Notes</Label>
+              <Textarea
+                id="propertyNotes"
+                value={propertyNotes}
+                onChange={(event) => setPropertyNotes(event.target.value)}
+                placeholder="e.g. Gated community with clubhouse, 2 acres of green space, possession by Dec 2026..."
+                rows={3}
+                className="text-sm"
+              />
+            </div>
+
+            <DialogFooter className="pt-3">
               <Button
                 type="button"
                 variant="outline"
@@ -624,7 +680,7 @@ function PropertiesContent() {
               <div className="space-y-1.5">
                 <Label className="text-xs">Project</Label>
                 <Select value={addProjectId} onValueChange={(val) => val && handleAddProjectChange(val)}>
-                  <SelectTrigger className="w-full bg-muted/30">
+                  <SelectTrigger size="lg" className="w-full bg-muted/30">
                     <span className="truncate text-left">{getProjectName(addProjectId)}</span>
                   </SelectTrigger>
                   <SelectContent>
@@ -640,7 +696,7 @@ function PropertiesContent() {
               <div className="space-y-1.5">
                 <Label className="text-xs">Building / Tower</Label>
                 <Select value={addBuildingId} onValueChange={(val) => val && setAddBuildingId(val)}>
-                  <SelectTrigger className="w-full bg-muted/30">
+                  <SelectTrigger size="lg" className="w-full bg-muted/30">
                     <span className="truncate text-left">
                       {addUnitBuildings.find((building) => building.id === addBuildingId)?.name || 'Select building'}
                     </span>
@@ -661,6 +717,7 @@ function PropertiesContent() {
                 <Label htmlFor="unitNumber" className="text-xs">Unit Number</Label>
                 <Input
                   id="unitNumber"
+                  className="h-10"
                   value={unitNumber}
                   onChange={(event) => setUnitNumber(event.target.value)}
                   placeholder="A-501"
@@ -671,7 +728,7 @@ function PropertiesContent() {
               <div className="space-y-1.5">
                 <Label className="text-xs">Unit Type</Label>
                 <Select value={unitType} onValueChange={(val) => val && setUnitType(val as UnitType)}>
-                  <SelectTrigger className="w-full bg-muted/30">
+                  <SelectTrigger size="lg" className="w-full bg-muted/30">
                     <span className="truncate text-left">{unitType}</span>
                   </SelectTrigger>
                   <SelectContent>
@@ -690,6 +747,7 @@ function PropertiesContent() {
                 <Label htmlFor="unitFloor" className="text-xs">Floor</Label>
                 <Input
                   id="unitFloor"
+                  className="h-10"
                   type="number"
                   min="1"
                   value={unitFloor}
@@ -703,6 +761,7 @@ function PropertiesContent() {
                 <Label htmlFor="unitArea" className="text-xs">Area Sqft</Label>
                 <Input
                   id="unitArea"
+                  className="h-10"
                   type="number"
                   min="1"
                   value={unitArea}
@@ -716,6 +775,7 @@ function PropertiesContent() {
                 <Label htmlFor="unitPrice" className="text-xs">Price</Label>
                 <Input
                   id="unitPrice"
+                  className="h-10"
                   type="number"
                   min="1"
                   value={unitPrice}

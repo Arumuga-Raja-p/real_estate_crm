@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import Link from 'next/link';
-import { CheckCircle2, ChevronRight, ChevronLeft, User, Building2, Clock, CalendarClock } from 'lucide-react';
+import { CheckCircle2, ChevronRight, ChevronLeft, User, StickyNote, Clock, CalendarClock } from 'lucide-react';
 
 interface LeadTableProps {
   leads: Lead[];
@@ -86,7 +86,7 @@ export function LeadTable({ leads, onStageChange, onBookLead }: LeadTableProps) 
           <TableRow>
             <TableHead className="font-semibold text-foreground px-2.5">Lead</TableHead>
             <TableHead className="font-semibold text-foreground px-1.5">Contact</TableHead>
-            <TableHead className="font-semibold text-foreground px-1.5">Company</TableHead>
+            <TableHead className="font-semibold text-foreground px-1.5">Client Notes</TableHead>
             <TableHead className="font-semibold text-foreground px-1.5">Source</TableHead>
             <TableHead className="font-semibold text-foreground px-1.5">Assigned</TableHead>
             <TableHead className="font-semibold text-foreground px-1.5">Stage</TableHead>
@@ -124,8 +124,10 @@ export function LeadTable({ leads, onStageChange, onBookLead }: LeadTableProps) 
 
               <TableCell className="text-xs text-muted-foreground px-1.5">
                 <div className="flex items-center gap-1.5">
-                  <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                  <span className="truncate max-w-[90px]">{lead.company || '—'}</span>
+                  <StickyNote className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                  <span className="truncate max-w-[90px]" title={lead.client_notes || lead.company || undefined}>
+                    {lead.client_notes || lead.company || '—'}
+                  </span>
                 </div>
               </TableCell>
 

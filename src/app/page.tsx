@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { motion } from 'motion/react';
+import { startOfWeek, endOfWeek, subWeeks, format, isWithinInterval } from 'date-fns';
 import { DashboardMetrics, LEAD_STAGES, LeadStage } from '@/lib/types/crm';
 import { crmService } from '@/lib/crm-service';
 import { DashboardShell } from '@/components/layout/DashboardShell';
@@ -8,7 +10,8 @@ import { BookingModal } from '@/components/bookings/BookingModal';
 import { LeadModal } from '@/components/leads/LeadModal';
 import { ConcurrencyTestModal } from '@/components/properties/ConcurrencyTestModal';
 import { StageBadge } from '@/components/leads/StageBadge';
-import { Pipeline3DBarChart } from '@/components/dashboard/Pipeline3DBarChart';
+import { Count } from '@/components/dashboard/Count';
+import { LeadThroughputChart, ThroughputPoint } from '@/components/dashboard/LeadThroughputChart';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -41,16 +44,37 @@ const STAGE_CONFIG: Record<
   Lost: { stroke: '#94a3b8', bg: 'bg-slate-400', text: 'text-slate-400', label: 'Lost' },
 };
 
+const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+
 export default function DashboardPage() {
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [isLeadModalOpen, setIsLeadModalOpen] = useState(false);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [isConcurrencyModalOpen, setIsConcurrencyModalOpen] = useState(false);
   const [selectedPipelineStage, setSelectedPipelineStage] = useState<LeadStage>('New');
+  const [throughput, setThroughput] = useState<ThroughputPoint[]>([]);
 
   const loadDashboard = useCallback(async () => {
-    const data = await crmService.getDashboardMetrics();
+    const [data, leads, bookings] = await Promise.all([
+      crmService.getDashboardMetrics(),
+      crmService.getLeads(),
+      crmService.getBookings(),
+    ]);
     setMetrics(data);
+
+    const weeks: ThroughputPoint[] = [];
+    for (let i = 7; i >= 0; i--) {
+      const weekStart = startOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 });
+      const weekEnd = endOfWeek(weekStart, { weekStartsOn: 1 });
+      const opened = leads.filter((l) =>
+        isWithinInterval(new Date(l.created_at), { start: weekStart, end: weekEnd })
+      ).length;
+      const completed = bookings.filter((b) =>
+        isWithinInterval(new Date(b.booking_date || b.created_at), { start: weekStart, end: weekEnd })
+      ).length;
+      weeks.push({ label: format(weekStart, 'MMM d'), opened, completed });
+    }
+    setThroughput(weeks);
   }, []);
 
   useEffect(() => {
@@ -80,9 +104,6 @@ export default function DashboardPage() {
     metrics.totalLeads > 0
       ? ((metrics.bookedLeads / metrics.totalLeads) * 100).toFixed(1)
       : '0';
-  const selectedStageCount = metrics.leadsByStage[selectedPipelineStage] || 0;
-  const selectedStagePercentage =
-    metrics.totalLeads > 0 ? (selectedStageCount / metrics.totalLeads) * 100 : 0;
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
   const todayEnd = new Date(todayStart);
@@ -102,12 +123,6 @@ export default function DashboardPage() {
       (item) => item.follow_up_date && new Date(item.follow_up_date).getTime() > todayEnd.getTime()
     ),
   };
-
-  const pipelineBarData = LEAD_STAGES.map((stage) => ({
-    stage,
-    count: metrics.leadsByStage[stage] || 0,
-    color: STAGE_CONFIG[stage].stroke,
-  }));
 
   let accumulatedPercentage = 0;
   const pieSlices = LEAD_STAGES.map((stage) => {
@@ -178,7 +193,13 @@ export default function DashboardPage() {
         {/* 4 Signature shadcn Metric Cards */}
         <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
           {/* Total Revenue */}
-          <Card className="shadow-xs border-border/60">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.02 }}
+            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="shadow-xs border-border/60 rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Total Closed Revenue
@@ -189,7 +210,7 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
-                ${(metrics.totalRevenue / 1000).toFixed(0)}k
+                <Count value={metrics.totalRevenue} format={(n) => `$${Math.round(n / 1000)}k`} duration={1.1} delay={0.15} />
               </div>
               <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
                 <span className="text-emerald-600 font-semibold inline-flex items-center">
@@ -199,9 +220,16 @@ export default function DashboardPage() {
               </p>
             </CardContent>
           </Card>
+          </motion.div>
 
           {/* Active Leads */}
-          <Card className="shadow-xs border-transparent bg-primary text-primary-foreground">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.1 }}
+            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="shadow-xs border-transparent bg-primary text-primary-foreground rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Active Inquiries
@@ -212,16 +240,23 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-primary-foreground">
-                {metrics.activeLeads} Leads
+                <Count value={metrics.activeLeads} format={(n) => `${Math.round(n)} Leads`} duration={1.1} delay={0.2} />
               </div>
               <p className="text-xs text-primary-foreground/65 mt-1">
                 {metrics.totalLeads} total records in pipeline
               </p>
             </CardContent>
           </Card>
+          </motion.div>
 
           {/* Available Units */}
-          <Card className="shadow-xs border-border/60">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.18 }}
+            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="shadow-xs border-border/60 rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Available Inventory
@@ -232,16 +267,23 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
-                {metrics.availableUnits} Units
+                <Count value={metrics.availableUnits} format={(n) => `${Math.round(n)} Units`} duration={1.1} delay={0.25} />
               </div>
               <p className="text-xs text-muted-foreground mt-1">
                 {metrics.bookedUnits} units under confirmed booking
               </p>
             </CardContent>
           </Card>
+          </motion.div>
 
           {/* Follow-ups Today */}
-          <Card className="shadow-xs border-transparent bg-primary text-primary-foreground">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.26 }}
+            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="shadow-xs border-transparent bg-primary text-primary-foreground rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Follow-Ups Today
@@ -252,80 +294,37 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-primary-foreground">
-                {metrics.followUpsToday} Due
+                <Count value={metrics.followUpsToday} format={(n) => `${Math.round(n)} Due`} duration={1.1} delay={0.3} />
               </div>
               <p className="text-xs text-primary-foreground/65 font-medium mt-1">
                 Requires sales representative action
               </p>
             </CardContent>
           </Card>
+          </motion.div>
         </div>
 
         {/* 2-Column Section: Pipeline Distribution + Recent Bookings */}
         <div className="grid gap-4 grid-cols-1 lg:grid-cols-7">
-          {/* Pipeline 3D Bar Chart (4 Cols) */}
-          <Card className="lg:col-span-4 shadow-2xs">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-sm font-semibold text-foreground">
-                  Sales Pipeline Performance
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Lead volume by stage — click a bar to inspect it.
-                </CardDescription>
-              </div>
-              <Link
-                href="/leads"
-                className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
-              >
-                Kanban Board <ArrowUpRight className="h-3 w-3" />
-              </Link>
-            </CardHeader>
-            <CardContent className="pt-2">
-              <div className="grid gap-5 grid-cols-1 xl:grid-cols-[1.25fr_0.75fr] xl:items-center">
-                <Pipeline3DBarChart
-                  data={pipelineBarData}
-                  selected={selectedPipelineStage}
-                  onSelect={setSelectedPipelineStage}
-                />
-
-                <div className="rounded-3xl border border-border/70 bg-muted/35 p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                        Selected Stage
-                      </p>
-                      <h3 className="mt-1 text-xl font-bold text-foreground">
-                        {selectedPipelineStage}
-                      </h3>
-                    </div>
-                    <span className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
-                      {selectedStagePercentage.toFixed(0)}%
-                    </span>
-                  </div>
-
-                  <div className="mt-6">
-                    <div className="text-5xl font-bold tracking-tight text-foreground">
-                      {selectedStageCount}
-                    </div>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      leads currently in this stage
-                    </p>
-                  </div>
-
-                  <div className="mt-6 pt-4 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground">
-                    <span>Total pipeline</span>
-                    <span className="font-semibold text-foreground">{metrics.totalLeads} leads</span>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          {/* Lead Throughput Chart (4 Cols) */}
+          <motion.div
+            className="lg:col-span-4 h-full"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, ease: EXPO, delay: 0.1 }}
+          >
+            {throughput.length > 0 && <LeadThroughputChart data={throughput} />}
+          </motion.div>
 
           {/* Right Column: Circle Chart (Top) & Recent Bookings (Bottom) */}
           <div className="lg:col-span-3 flex flex-col gap-4 min-w-0">
             {/* Sales Pipeline Circle / Donut Chart */}
-            <Card className="shadow-2xs">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, ease: EXPO, delay: 0.18 }}
+            >
+            <Card className="shadow-2xs rounded-[22px]">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <div>
                   <CardTitle className="text-sm font-semibold text-foreground">
@@ -376,7 +375,7 @@ export default function DashboardPage() {
                       </svg>
                       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                         <span className="text-xl font-bold tracking-tight text-foreground leading-none">
-                          {metrics.totalLeads}
+                          <Count value={metrics.totalLeads} format={(n) => `${Math.round(n)}`} duration={1} delay={0.3} />
                         </span>
                         <span className="text-[9px] font-medium text-muted-foreground uppercase tracking-wider mt-0.5">
                           Leads
@@ -417,9 +416,16 @@ export default function DashboardPage() {
                 )}
               </CardContent>
             </Card>
+            </motion.div>
 
             {/* Recent Unit Bookings */}
-            <Card className="shadow-2xs flex-1 flex flex-col">
+            <motion.div
+              className="flex-1 flex flex-col"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, ease: EXPO, delay: 0.26 }}
+            >
+            <Card className="shadow-2xs flex-1 flex flex-col rounded-[22px]">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <div>
                   <CardTitle className="text-sm font-semibold text-foreground">
@@ -476,11 +482,17 @@ export default function DashboardPage() {
                 )}
               </CardContent>
             </Card>
+            </motion.div>
           </div>
         </div>
 
         {/* Scheduled Follow-ups Table / Action Center */}
-        <Card className="shadow-2xs">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, ease: EXPO, delay: 0.32 }}
+        >
+        <Card className="shadow-2xs rounded-[22px]">
           <CardHeader className="flex flex-row items-center justify-between pb-3">
             <div>
               <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
@@ -560,6 +572,7 @@ export default function DashboardPage() {
             )}
           </CardContent>
         </Card>
+        </motion.div>
       </div>
 
       {/* Modals */}

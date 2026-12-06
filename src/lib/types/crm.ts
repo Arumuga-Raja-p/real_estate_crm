@@ -31,12 +31,21 @@ export const LEAD_STAGES: LeadStage[] = [
 ];
 
 export type LeadSource =
-  | 'Website'
-  | 'Walk-in'
-  | 'Referral'
-  | 'Social Media'
-  | 'Real Estate Portal'
-  | 'Cold Call';
+  | '99acres'
+  | 'NoBroker'
+  | 'Instagram'
+  | 'YouTube'
+  | 'Facebook'
+  | 'Website';
+
+export const LEAD_SOURCES: LeadSource[] = [
+  '99acres',
+  'NoBroker',
+  'Instagram',
+  'YouTube',
+  'Facebook',
+  'Website',
+];
 
 export interface Lead {
   id: string;
@@ -45,6 +54,7 @@ export interface Lead {
   email?: string | null;
   phone: string;
   company?: string | null;
+  client_notes?: string | null;
   budget_min: number;
   budget_max: number;
   preferred_type?: string | null;
@@ -81,12 +91,34 @@ export interface LeadNote {
 
 export type ProjectStatus = 'Planning' | 'Under Construction' | 'Ready to Move' | 'Sold Out';
 
+export type ProjectType =
+  | 'Apartment'
+  | 'Villa'
+  | 'Plot'
+  | 'Penthouse'
+  | 'Row House'
+  | 'Commercial'
+  | 'Studio'
+  | 'Farm House';
+
+export const PROJECT_TYPES: ProjectType[] = [
+  'Apartment',
+  'Villa',
+  'Plot',
+  'Penthouse',
+  'Row House',
+  'Commercial',
+  'Studio',
+  'Farm House',
+];
+
 export interface Project {
   id: string;
   name: string;
   location: string;
   city?: string;
   description?: string | null;
+  property_type?: ProjectType | null;
   status: ProjectStatus;
   featured_image?: string | null;
   created_at: string;

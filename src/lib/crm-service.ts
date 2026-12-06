@@ -264,7 +264,7 @@ export const crmService = {
         }
         if (filters?.search) {
           query = query.or(
-            `first_name.ilike.%${filters.search}%,last_name.ilike.%${filters.search}%,phone.ilike.%${filters.search}%,company.ilike.%${filters.search}%`
+            `first_name.ilike.%${filters.search}%,last_name.ilike.%${filters.search}%,phone.ilike.%${filters.search}%,company.ilike.%${filters.search}%,client_notes.ilike.%${filters.search}%`
           );
         }
 
@@ -304,6 +304,7 @@ export const crmService = {
           l.last_name.toLowerCase().includes(q) ||
           (l.email && l.email.toLowerCase().includes(q)) ||
           (l.company && l.company.toLowerCase().includes(q)) ||
+          (l.client_notes && l.client_notes.toLowerCase().includes(q)) ||
           l.phone.includes(q)
       );
     }
@@ -436,6 +437,7 @@ export const crmService = {
           email: input.email || null,
           phone: input.phone,
           company: input.company || null,
+          client_notes: input.client_notes || null,
           budget_min: input.budget_min || 0,
           budget_max: input.budget_max || 0,
           preferred_type: input.preferred_type || null,
@@ -882,6 +884,7 @@ export const crmService = {
               location: p.location,
               city: p.city,
               description: p.description,
+              property_type: p.property_type,
               status: p.status,
               featured_image: p.featured_image || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
               created_at: p.created_at,
@@ -916,6 +919,8 @@ export const crmService = {
     location: string;
     city: string;
     status: Project['status'];
+    propertyType?: Project['property_type'];
+    notes?: string | null;
     buildingName: string;
     totalFloors: number;
   }): Promise<Project> {
@@ -929,6 +934,8 @@ export const crmService = {
             location: input.location,
             city: input.city,
             status: input.status,
+            property_type: input.propertyType || null,
+            description: input.notes?.trim() || null,
           })
           .select()
           .single();
@@ -959,7 +966,8 @@ export const crmService = {
       name: input.name,
       location: input.location,
       city: input.city,
-      description: null,
+      description: input.notes?.trim() || null,
+      property_type: input.propertyType || null,
       status: input.status,
       created_at: now,
       updated_at: now,

@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useTransition, Suspense } from 'react';
+import { motion } from 'motion/react';
 import { useSearchParams } from 'next/navigation';
-import { Lead, LeadStage, LeadSource, Profile, ClientStats } from '@/lib/types/crm';
+import { Lead, LeadStage, LeadSource, LEAD_SOURCES, Profile, ClientStats } from '@/lib/types/crm';
 import { crmService } from '@/lib/crm-service';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { LeadTable } from '@/components/leads/LeadTable';
@@ -13,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/common/DatePicker';
 import { Card, CardContent } from '@/components/ui/card';
+import { Count } from '@/components/dashboard/Count';
 import {
   Select,
   SelectContent,
@@ -32,6 +34,8 @@ import {
   CalendarClock,
 } from 'lucide-react';
 import { toast } from 'sonner';
+
+const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 function LeadsPageInner() {
   const searchParams = useSearchParams();
@@ -176,50 +180,86 @@ function LeadsPageInner() {
         {/* Stats Row */}
         {stats && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Card className="shadow-2xs">
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, ease: EXPO, delay: 0.02 }}
+              whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+            >
+            <Card className="shadow-2xs rounded-[20px]">
               <CardContent className="p-3.5 flex items-center gap-3">
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 shrink-0">
                   <Users className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-lg font-bold text-foreground leading-none">{stats.totalClients}</div>
+                  <div className="text-lg font-bold text-foreground leading-none">
+                    <Count value={stats.totalClients} format={(n) => `${Math.round(n)}`} duration={1} delay={0.15} />
+                  </div>
                   <div className="text-[11px] text-muted-foreground mt-0.5">Total Clients</div>
                 </div>
               </CardContent>
             </Card>
-            <Card className="shadow-2xs">
+            </motion.div>
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, ease: EXPO, delay: 0.08 }}
+              whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+            >
+            <Card className="shadow-2xs rounded-[20px]">
               <CardContent className="p-3.5 flex items-center gap-3">
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 shrink-0">
                   <Activity className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-lg font-bold text-foreground leading-none">{stats.activeLeads}</div>
+                  <div className="text-lg font-bold text-foreground leading-none">
+                    <Count value={stats.activeLeads} format={(n) => `${Math.round(n)}`} duration={1} delay={0.2} />
+                  </div>
                   <div className="text-[11px] text-muted-foreground mt-0.5">Active Leads</div>
                 </div>
               </CardContent>
             </Card>
-            <Card className="shadow-2xs">
+            </motion.div>
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, ease: EXPO, delay: 0.14 }}
+              whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+            >
+            <Card className="shadow-2xs rounded-[20px]">
               <CardContent className="p-3.5 flex items-center gap-3">
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 shrink-0">
                   <CheckCircle2 className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-lg font-bold text-foreground leading-none">{stats.convertedClients}</div>
+                  <div className="text-lg font-bold text-foreground leading-none">
+                    <Count value={stats.convertedClients} format={(n) => `${Math.round(n)}`} duration={1} delay={0.25} />
+                  </div>
                   <div className="text-[11px] text-muted-foreground mt-0.5">Converted</div>
                 </div>
               </CardContent>
             </Card>
-            <Card className="shadow-2xs">
+            </motion.div>
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, ease: EXPO, delay: 0.2 }}
+              whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+            >
+            <Card className="shadow-2xs rounded-[20px]">
               <CardContent className="p-3.5 flex items-center gap-3">
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 shrink-0">
                   <CalendarClock className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-lg font-bold text-foreground leading-none">{stats.pendingFollowUps}</div>
+                  <div className="text-lg font-bold text-foreground leading-none">
+                    <Count value={stats.pendingFollowUps} format={(n) => `${Math.round(n)}`} duration={1} delay={0.3} />
+                  </div>
                   <div className="text-[11px] text-muted-foreground mt-0.5">Pending Follow-ups</div>
                 </div>
               </CardContent>
             </Card>
+            </motion.div>
           </div>
         )}
 
@@ -232,7 +272,7 @@ function LeadsPageInner() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by name, phone, email, company..."
+                placeholder="Search by name, phone, email, notes..."
                 className="pl-9 text-xs bg-muted/30 border-border/70"
               />
             </div>
@@ -295,12 +335,11 @@ function LeadsPageInner() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="All">All Sources</SelectItem>
-                <SelectItem value="Website">Website</SelectItem>
-                <SelectItem value="Walk-in">Walk-in</SelectItem>
-                <SelectItem value="Referral">Referral</SelectItem>
-                <SelectItem value="Social Media">Social Media</SelectItem>
-                <SelectItem value="Real Estate Portal">Real Estate Portal</SelectItem>
-                <SelectItem value="Cold Call">Cold Call</SelectItem>
+                {LEAD_SOURCES.map((src) => (
+                  <SelectItem key={src} value={src}>
+                    {src}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
 
