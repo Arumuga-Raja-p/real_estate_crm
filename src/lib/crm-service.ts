@@ -987,6 +987,82 @@ export const crmService = {
     return project;
   },
 
+  async updateProject(
+    id: string,
+    input: {
+      name: string;
+      location: string;
+      city: string;
+      status: Project['status'];
+      propertyType?: Project['property_type'];
+      notes?: string | null;
+    }
+  ): Promise<void> {
+    const supabase = createClient();
+    if (supabase) {
+      try {
+        const { error } = await supabase
+          .from('projects')
+          .update({
+            name: input.name,
+            location: input.location,
+            city: input.city,
+            status: input.status,
+            property_type: input.propertyType || null,
+            description: input.notes?.trim() || null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', id);
+
+        if (error) throw new Error(error.message);
+        return;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to update property in Supabase.';
+        throw new Error(message);
+      }
+    }
+
+    crmStore.init();
+    const project = crmStore.projects.find((item) => item.id === id);
+    if (!project) throw new Error('Property not found.');
+    project.name = input.name;
+    project.location = input.location;
+    project.city = input.city;
+    project.status = input.status;
+    project.property_type = input.propertyType || null;
+    project.description = input.notes?.trim() || null;
+    project.updated_at = new Date().toISOString();
+    crmStore.persist();
+  },
+
+  async updateBuilding(id: string, input: { name: string; totalFloors: number }): Promise<void> {
+    const supabase = createClient();
+    if (supabase) {
+      try {
+        const { error } = await supabase
+          .from('buildings')
+          .update({
+            name: input.name,
+            total_floors: input.totalFloors,
+          })
+          .eq('id', id);
+
+        if (error) throw new Error(error.message);
+        return;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to update tower in Supabase.';
+        throw new Error(message);
+      }
+    }
+
+    crmStore.init();
+    const building = crmStore.buildings.find((item) => item.id === id);
+    if (!building) throw new Error('Tower not found.');
+    building.name = input.name;
+    building.total_floors = input.totalFloors;
+    crmStore.persist();
+  },
+
   async getBuildings(projectId?: string): Promise<Building[]> {
     const supabase = createClient();
     if (supabase) {
@@ -1144,6 +1220,45 @@ export const crmService = {
     crmStore.units.unshift(unit);
     crmStore.persist();
     return unit;
+  },
+
+  async updateUnit(
+    id: string,
+    input: Pick<PropertyUnit, 'unit_number' | 'type' | 'floor' | 'area_sqft' | 'price'>
+  ): Promise<void> {
+    const supabase = createClient();
+    if (supabase) {
+      try {
+        const { error } = await supabase
+          .from('units')
+          .update({
+            unit_number: input.unit_number,
+            type: input.type,
+            floor: input.floor,
+            area_sqft: input.area_sqft,
+            price: input.price,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', id);
+
+        if (error) throw new Error(error.message);
+        return;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to update unit in Supabase.';
+        throw new Error(message);
+      }
+    }
+
+    crmStore.init();
+    const unit = crmStore.units.find((item) => item.id === id);
+    if (!unit) throw new Error('Unit not found.');
+    unit.unit_number = input.unit_number;
+    unit.type = input.type;
+    unit.floor = input.floor;
+    unit.area_sqft = input.area_sqft;
+    unit.price = input.price;
+    unit.updated_at = new Date().toISOString();
+    crmStore.persist();
   },
 
   // --------------------------------------------------------------------------
@@ -1311,6 +1426,134 @@ export const crmService = {
     });
   },
 
+  async cancelBooking(params: { bookingId: string; reason?: string }): Promise<void> {
+    const currentUser = this.getCurrentUser();
+    const isValidUuid = (val?: string | null) =>
+      Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
+    const supabase = createClient();
+
+    if (supabase) {
+      // 1. Preferred: atomic RPC (locks the booking, frees the unit, reverts the lead)
+      try {
+        const { error } = await supabase.rpc('cancel_property_booking', {
+          p_booking_id: params.bookingId,
+          p_cancelled_by: isValidUuid(currentUser.id) ? currentUser.id : null,
+          p_reason: params.reason || null,
+        });
+        if (!error) return;
+      } catch {
+        // Fall through to the manual multi-step release below
+      }
+
+      try {
+        const { data: booking, error: fetchError } = await supabase
+          .from('bookings')
+          .select('*')
+          .eq('id', params.bookingId)
+          .single();
+
+        if (fetchError || !booking) throw new Error('Booking not found.');
+        if (booking.status === 'Cancelled') return;
+
+        const now = new Date().toISOString();
+        const { error: cancelError } = await supabase
+          .from('bookings')
+          .update({ status: 'Cancelled', updated_at: now })
+          .eq('id', params.bookingId);
+
+        if (cancelError) throw new Error(cancelError.message);
+
+        // Release the unit only when no other confirmed booking holds it
+        const { data: unitBookings } = await supabase
+          .from('bookings')
+          .select('id')
+          .eq('unit_id', booking.unit_id)
+          .eq('status', 'Confirmed');
+
+        if (!unitBookings || unitBookings.length === 0) {
+          await supabase
+            .from('units')
+            .update({ status: 'Available', updated_at: now })
+            .eq('id', booking.unit_id);
+        }
+
+        // Move the lead back into the pipeline when it has no confirmed booking left
+        const { data: leadBookings } = await supabase
+          .from('bookings')
+          .select('id')
+          .eq('lead_id', booking.lead_id)
+          .eq('status', 'Confirmed');
+
+        if (!leadBookings || leadBookings.length === 0) {
+          await supabase
+            .from('leads')
+            .update({ stage: 'Negotiation', updated_at: now })
+            .eq('id', booking.lead_id)
+            .eq('stage', 'Booked');
+        }
+
+        await supabase.from('lead_notes').insert({
+          lead_id: booking.lead_id,
+          author_id: isValidUuid(currentUser.id) ? currentUser.id : null,
+          note: `Booking ${params.bookingId} was cancelled and the unit released back to available inventory.${
+            params.reason ? ` Reason: ${params.reason}` : ''
+          }`,
+          activity_type: 'Status Change',
+        });
+        return;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to cancel booking.';
+        throw new Error(message);
+      }
+    }
+
+    // Local store fallback
+    crmStore.init();
+    const booking = crmStore.bookings.find((item) => item.id === params.bookingId);
+    if (!booking) throw new Error('Booking not found.');
+    if (booking.status === 'Cancelled') return;
+
+    const now = new Date().toISOString();
+    booking.status = 'Cancelled';
+    booking.updated_at = now;
+
+    const stillConfirmedForUnit = crmStore.bookings.some(
+      (item) => item.unit_id === booking.unit_id && item.status === 'Confirmed'
+    );
+    if (!stillConfirmedForUnit) {
+      const unit = crmStore.units.find((item) => item.id === booking.unit_id);
+      if (unit) {
+        unit.status = 'Available';
+        unit.updated_at = now;
+      }
+    }
+
+    const stillConfirmedForLead = crmStore.bookings.some(
+      (item) => item.lead_id === booking.lead_id && item.status === 'Confirmed'
+    );
+    if (!stillConfirmedForLead) {
+      const lead = crmStore.leads.find((item) => item.id === booking.lead_id);
+      if (lead && lead.stage === 'Booked') {
+        lead.stage = 'Negotiation';
+        lead.updated_at = now;
+      }
+    }
+
+    crmStore.notes.unshift({
+      id: 'note-cancel-' + Date.now(),
+      lead_id: booking.lead_id,
+      author_id: currentUser.id,
+      note: `Booking was cancelled and the unit released back to available inventory.${
+        params.reason ? ` Reason: ${params.reason}` : ''
+      }`,
+      activity_type: 'Status Change',
+      created_at: now,
+      author_profile: currentUser,
+    });
+
+    crmStore.persist();
+  },
+
   // --------------------------------------------------------------------------
   // DASHBOARD METRICS
   // --------------------------------------------------------------------------
@@ -1347,7 +1590,8 @@ export const crmService = {
             }
           });
 
-          const totalRevenue = bookings.reduce((sum, b) => sum + (Number(b.unit?.price) || Number(b.booking_amount) || 0), 0);
+          const activeBookings = bookings.filter((b) => b.status !== 'Cancelled');
+          const totalRevenue = activeBookings.reduce((sum, b) => sum + (Number(b.unit?.price) || Number(b.booking_amount) || 0), 0);
           const availableUnits = units.filter((u) => u.status === 'Available').length;
           const bookedUnits = units.filter((u) => u.status === 'Booked').length;
 
@@ -1373,7 +1617,7 @@ export const crmService = {
             bookedUnits,
             followUpsToday,
             leadsByStage: stageCounts,
-            recentBookings: bookings.slice(0, 5),
+            recentBookings: activeBookings.slice(0, 5),
             upcomingFollowUps: upcomingFollowUps.slice(0, 6),
           };
         }
@@ -1420,7 +1664,8 @@ export const crmService = {
       return t >= startOfToday && t <= endOfToday;
     }).length;
 
-    const totalRevenue = bookings.reduce((sum, b) => sum + (b.unit?.price || b.booking_amount), 0);
+    const activeBookings = bookings.filter((b) => b.status !== 'Cancelled');
+    const totalRevenue = activeBookings.reduce((sum, b) => sum + (b.unit?.price || b.booking_amount), 0);
     const bookedUnits = units.filter((u) => u.status === 'Booked').length;
     const availableUnits = units.filter((u) => u.status === 'Available').length;
 
@@ -1433,7 +1678,7 @@ export const crmService = {
       bookedUnits,
       followUpsToday,
       leadsByStage: stageCounts,
-      recentBookings: bookings.slice(0, 5),
+      recentBookings: activeBookings.slice(0, 5),
       upcomingFollowUps: upcomingFollowUps.slice(0, 6),
     };
   },

@@ -145,6 +145,18 @@
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
 }
+
+/* Hide the scrollbar but keep the area scrollable (kanban board, stage columns).
+   Declared after .overflow-x-auto so scrollbar-width: none wins. */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
 @media (max-width: 640px) {
   /* Prevent iOS auto-zoom on small inputs while keeping readability */
   input, select, textarea {

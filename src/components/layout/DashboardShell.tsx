@@ -66,7 +66,7 @@ export function DashboardShell({
           actionButton={actionButton}
           onMenuClick={() => setSidebarOpen(true)}
         />
-        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 max-w-7xl w-full mx-auto space-y-6 overflow-x-clip">
+        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-3 lg:py-3 max-w-7xl w-full mx-auto space-y-6 overflow-x-clip">
           {children}
         </main>
       </div>

@@ -25,17 +25,36 @@ import {
   User,
   DollarSign,
   ShieldCheck,
+  Ban,
 } from 'lucide-react';
 import Link from 'next/link';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { toast } from 'sonner';
 
 const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export default function BookingsPage() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [isCancelling, setIsCancelling] = useState(false);
 
   useEffect(() => {
-    loadBookings();
+    const loadInitialBookings = async () => {
+      const list = await crmService.getBookings();
+      setBookings(list);
+    };
+    void loadInitialBookings();
   }, []);
 
   const loadBookings = async () => {
@@ -43,11 +62,32 @@ export default function BookingsPage() {
     setBookings(list);
   };
 
-  const totalClosedValue = bookings.reduce(
+  const confirmedBookings = bookings.filter((b) => b.status !== 'Cancelled');
+
+  const totalClosedValue = confirmedBookings.reduce(
     (sum, b) => sum + (b.unit?.price || b.booking_amount),
     0
   );
-  const totalTokensCollected = bookings.reduce((sum, b) => sum + b.booking_amount, 0);
+  const totalTokensCollected = confirmedBookings.reduce((sum, b) => sum + b.booking_amount, 0);
+
+  const handleCancelBooking = async () => {
+    if (!cancelTarget) return;
+    setIsCancelling(true);
+    try {
+      await crmService.cancelBooking({
+        bookingId: cancelTarget.id,
+        reason: cancelReason.trim() || undefined,
+      });
+      toast.success('Booking cancelled. The unit is available again.');
+      setCancelTarget(null);
+      setCancelReason('');
+      await loadBookings();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to cancel booking.');
+    } finally {
+      setIsCancelling(false);
+    }
+  };
 
   const headerActions = (
     <Button
@@ -84,7 +124,7 @@ export default function BookingsPage() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
-                <Count value={bookings.length} format={(n) => `${Math.round(n)} Units`} duration={1.1} delay={0.15} />
+                <Count value={confirmedBookings.length} format={(n) => `${Math.round(n)} Units`} duration={1.1} delay={0.15} />
               </div>
               <p className="text-xs text-muted-foreground mt-1">
                 Zero double-booking conflicts guaranteed
@@ -166,11 +206,15 @@ export default function BookingsPage() {
                   <TableHead className="font-semibold text-foreground text-xs">Token Paid</TableHead>
                   <TableHead className="font-semibold text-foreground text-xs">Closing Agent</TableHead>
                   <TableHead className="font-semibold text-foreground text-xs">Status</TableHead>
+                  <TableHead className="font-semibold text-foreground text-xs text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {bookings.map((booking) => (
-                  <TableRow key={booking.id} className="hover:bg-muted/30">
+                  <TableRow
+                    key={booking.id}
+                    className={`hover:bg-muted/30 ${booking.status === 'Cancelled' ? 'opacity-60' : ''}`}
+                  >
                     <TableCell className="font-mono text-xs text-muted-foreground">
                       <span className="font-semibold text-foreground">
                         {booking.id.replace('booking-', '#BK-')}
@@ -233,10 +277,34 @@ export default function BookingsPage() {
                     <TableCell>
                       <Badge
                         variant="outline"
-                        className="bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800 text-[10px] font-bold uppercase"
+                        className={`text-[10px] font-bold uppercase ${
+                          booking.status === 'Cancelled'
+                            ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800'
+                            : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+                        }`}
                       >
                         {booking.status}
                       </Badge>
+                    </TableCell>
+
+                    <TableCell className="text-right">
+                      {booking.status === 'Confirmed' ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setCancelReason('');
+                            setCancelTarget(booking);
+                          }}
+                          className="h-7 px-2.5 text-[11px] border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-1 ml-auto"
+                          title="Cancel this booking and release the unit"
+                        >
+                          <Ban className="h-3 w-3" />
+                          Cancel
+                        </Button>
+                      ) : (
+                        <span className="text-[11px] text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -246,6 +314,79 @@ export default function BookingsPage() {
           )}
         </div>
       </div>
+
+      {/* Cancel Booking Confirmation */}
+      <Dialog
+        open={!!cancelTarget}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCancelTarget(null);
+            setCancelReason('');
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[460px] w-[calc(100vw-2rem)] p-4 sm:p-6 bg-card text-card-foreground border-border">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
+              <Ban className="h-4 w-4 text-rose-600" />
+              Cancel this booking?
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground">
+              {cancelTarget && (
+                <>
+                  Unit <strong className="text-foreground">{cancelTarget.unit?.unit_number || 'Unit'}</strong> booked for{' '}
+                  <strong className="text-foreground">
+                    {cancelTarget.lead
+                      ? `${cancelTarget.lead.first_name} ${cancelTarget.lead.last_name}`
+                      : 'this client'}
+                  </strong>{' '}
+                  will go back to <strong className="text-foreground">Available</strong> inventory and the client will move
+                  back to the <strong className="text-foreground">Negotiation</strong> stage.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-1.5 pt-1">
+            <Label htmlFor="cancelReason" className="text-xs font-semibold text-foreground">
+              Reason (optional)
+            </Label>
+            <Textarea
+              id="cancelReason"
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              rows={2}
+              placeholder="e.g. Booked the wrong unit / client changed their mind / payment failed..."
+              className="text-sm"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              This cancellation is recorded in the client&apos;s activity timeline.
+            </p>
+          </div>
+
+          <DialogFooter className="pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setCancelTarget(null);
+                setCancelReason('');
+              }}
+              disabled={isCancelling}
+            >
+              Keep Booking
+            </Button>
+            <Button
+              type="button"
+              onClick={handleCancelBooking}
+              disabled={isCancelling}
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+            >
+              {isCancelling ? 'Cancelling...' : 'Yes, Cancel Booking'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <BookingModal
         isOpen={isBookingModalOpen}

@@ -250,7 +250,11 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                 {/* Stage Selection */}
                 <div className="pt-3 border-t border-border/60 space-y-1.5">
                   <Label className="text-xs font-semibold text-foreground">Current Pipeline Stage</Label>
-                  <Select value={lead.stage} onValueChange={(val) => val && handleStageChange(val as LeadStage)}>
+                  <Select
+                    value={lead.stage}
+                    onValueChange={(val) => val && handleStageChange(val as LeadStage)}
+                    disabled={lead.stage === 'Booked'}
+                  >
                     <SelectTrigger className="w-full text-xs h-8 bg-muted/30">
                       <SelectValue />
                     </SelectTrigger>
@@ -262,6 +266,11 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                       ))}
                     </SelectContent>
                   </Select>
+                  {lead.stage === 'Booked' && (
+                    <p className="text-[11px] text-muted-foreground">
+                      Booked stage is locked. Cancel the booking from the Bookings page to release the unit.
+                    </p>
+                  )}
                 </div>
 
                 {/* Assigned Rep Reassignment */}

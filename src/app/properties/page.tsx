@@ -37,6 +37,7 @@ import {
   Layers,
   MapPin,
   Plus,
+  Pencil,
 } from 'lucide-react';
 
 function PropertiesContent() {
@@ -57,6 +58,7 @@ function PropertiesContent() {
   const [propertyBuildingName, setPropertyBuildingName] = useState('');
   const [propertyTotalFloors, setPropertyTotalFloors] = useState('');
   const [isCreatingProperty, setIsCreatingProperty] = useState(false);
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [isAddUnitModalOpen, setIsAddUnitModalOpen] = useState(false);
   const [addProjectId, setAddProjectId] = useState('');
   const [addBuildingId, setAddBuildingId] = useState('');
@@ -66,6 +68,7 @@ function PropertiesContent() {
   const [unitArea, setUnitArea] = useState('');
   const [unitPrice, setUnitPrice] = useState('');
   const [isCreatingUnit, setIsCreatingUnit] = useState(false);
+  const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
 
   // Modals
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
@@ -127,13 +130,13 @@ function PropertiesContent() {
   const handleCreateProperty = async (event: React.FormEvent) => {
     event.preventDefault();
     const totalFloors = Number(propertyTotalFloors);
+    const isEditing = Boolean(editingProjectId);
 
     if (
       !propertyName.trim() ||
       !propertyLocation.trim() ||
       !propertyCity.trim() ||
-      !propertyBuildingName.trim() ||
-      totalFloors <= 0
+      (!isEditing && (!propertyBuildingName.trim() || totalFloors <= 0))
     ) {
       toast.error('Please enter valid property details.');
       return;
@@ -141,34 +144,92 @@ function PropertiesContent() {
 
     setIsCreatingProperty(true);
     try {
-      await crmService.createProject({
-        name: propertyName.trim(),
-        location: propertyLocation.trim(),
-        city: propertyCity.trim(),
-        status: propertyStatus,
-        propertyType,
-        notes: propertyNotes,
-        buildingName: propertyBuildingName.trim(),
-        totalFloors,
-      });
-      toast.success('Property added successfully.');
+      if (isEditing && editingProjectId) {
+        await crmService.updateProject(editingProjectId, {
+          name: propertyName.trim(),
+          location: propertyLocation.trim(),
+          city: propertyCity.trim(),
+          status: propertyStatus,
+          propertyType,
+          notes: propertyNotes,
+        });
+
+        // Keep the first tower / phase in sync when it was filled in
+        const firstBuilding = buildings.find((building) => building.project_id === editingProjectId);
+        if (firstBuilding && propertyBuildingName.trim() && totalFloors > 0) {
+          await crmService.updateBuilding(firstBuilding.id, {
+            name: propertyBuildingName.trim(),
+            totalFloors,
+          });
+        }
+
+        toast.success('Property updated successfully.');
+      } else {
+        await crmService.createProject({
+          name: propertyName.trim(),
+          location: propertyLocation.trim(),
+          city: propertyCity.trim(),
+          status: propertyStatus,
+          propertyType,
+          notes: propertyNotes,
+          buildingName: propertyBuildingName.trim(),
+          totalFloors,
+        });
+        toast.success('Property added successfully.');
+      }
+
       setIsAddPropertyModalOpen(false);
+      setEditingProjectId(null);
       resetAddPropertyForm();
       await loadProperties();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to add property.';
+      const message = err instanceof Error ? err.message : 'Failed to save property.';
       toast.error(message);
     } finally {
       setIsCreatingProperty(false);
     }
   };
 
+  const openAddPropertyModal = () => {
+    setEditingProjectId(null);
+    resetAddPropertyForm();
+    setIsAddPropertyModalOpen(true);
+  };
+
+  const openEditPropertyModal = (project: Project) => {
+    setEditingProjectId(project.id);
+    setPropertyName(project.name);
+    setPropertyLocation(project.location);
+    setPropertyCity(project.city || '');
+    setPropertyStatus(project.status);
+    setPropertyType(project.property_type || 'Apartment');
+    setPropertyNotes(project.description || '');
+    const firstBuilding = buildings.find((building) => building.project_id === project.id);
+    setPropertyBuildingName(firstBuilding?.name || '');
+    setPropertyTotalFloors(firstBuilding ? String(firstBuilding.total_floors) : '');
+    setIsAddPropertyModalOpen(true);
+  };
+
   const openAddUnitModal = () => {
     const initialProjectId = selectedProjectId !== 'All' ? selectedProjectId : projects[0]?.id || '';
     const firstBuilding = buildings.find((building) => building.project_id === initialProjectId) || buildings[0];
+    setEditingUnitId(null);
     setAddProjectId(initialProjectId || firstBuilding?.project_id || '');
     setAddBuildingId(firstBuilding?.id || '');
     resetAddUnitForm();
+    setIsAddUnitModalOpen(true);
+  };
+
+  const openEditUnitModal = (unit: PropertyUnit) => {
+    const building = buildings.find((item) => item.id === unit.building_id);
+    setEditingUnitId(unit.id);
+    setAddProjectId(building?.project_id || '');
+    setAddBuildingId(unit.building_id);
+    setUnitNumber(unit.unit_number);
+    setUnitType(unit.type);
+    setUnitFloor(String(unit.floor));
+    setUnitArea(String(unit.area_sqft));
+    setUnitPrice(String(unit.price));
     setIsAddUnitModalOpen(true);
   };
 
@@ -182,28 +243,41 @@ function PropertiesContent() {
     const floor = Number(unitFloor);
     const area = Number(unitArea);
     const price = Number(unitPrice);
+    const isEditing = Boolean(editingUnitId);
 
-    if (!addBuildingId || !unitNumber.trim() || floor <= 0 || area <= 0 || price <= 0) {
+    if ((!isEditing && !addBuildingId) || !unitNumber.trim() || floor <= 0 || area <= 0 || price <= 0) {
       toast.error('Please enter valid unit details.');
       return;
     }
 
     setIsCreatingUnit(true);
     try {
-      await crmService.createUnit({
-        building_id: addBuildingId,
-        unit_number: unitNumber.trim(),
-        type: unitType,
-        floor,
-        area_sqft: area,
-        price,
-      });
-      toast.success('Unit added successfully.');
+      if (isEditing && editingUnitId) {
+        await crmService.updateUnit(editingUnitId, {
+          unit_number: unitNumber.trim(),
+          type: unitType,
+          floor,
+          area_sqft: area,
+          price,
+        });
+        toast.success('Unit updated successfully.');
+      } else {
+        await crmService.createUnit({
+          building_id: addBuildingId,
+          unit_number: unitNumber.trim(),
+          type: unitType,
+          floor,
+          area_sqft: area,
+          price,
+        });
+        toast.success('Unit added successfully.');
+      }
       setIsAddUnitModalOpen(false);
+      setEditingUnitId(null);
       resetAddUnitForm();
       await loadProperties();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to add unit.';
+      const message = err instanceof Error ? err.message : 'Failed to save unit.';
       toast.error(message);
     } finally {
       setIsCreatingUnit(false);
@@ -217,10 +291,7 @@ function PropertiesContent() {
   const inventoryActions = (
     <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full sm:w-auto">
       <Button
-        onClick={() => {
-          resetAddPropertyForm();
-          setIsAddPropertyModalOpen(true);
-        }}
+        onClick={openAddPropertyModal}
         variant="outline"
         size="sm"
         className="h-9 rounded-full border-border bg-card px-4 font-semibold text-xs flex-1 sm:flex-none items-center justify-center gap-1.5 shadow-2xs flex whitespace-nowrap"
@@ -323,7 +394,23 @@ function PropertiesContent() {
                     <Layers className="h-3.5 w-3.5" />
                     <span>{proj.building_count} Towers/Phases</span>
                   </div>
-                  <span className="font-medium text-foreground">{proj.unit_count} Units</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-foreground">{proj.unit_count} Units</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openEditPropertyModal(proj);
+                      }}
+                      className="h-7 px-2 text-[11px] rounded-full border-border bg-background hover:bg-muted flex items-center gap-1"
+                      title="Edit property details"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Edit
+                    </Button>
+                  </div>
                 </div>
               </div>
             );
@@ -485,14 +572,26 @@ function PropertiesContent() {
                           Locked
                         </span>
                       ) : (
-                        <Button
-                          size="sm"
-                          onClick={() => handleBookUnit(unit)}
-                          className="h-7 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-2xs flex items-center gap-1"
-                        >
-                          <Sparkles className="h-3 w-3" />
-                          Book
-                        </Button>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openEditUnitModal(unit)}
+                            className="h-7 px-2 text-xs border-border bg-background hover:bg-muted flex items-center gap-1"
+                            title="Edit unit details"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={() => handleBookUnit(unit)}
+                            className="h-7 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-2xs flex items-center gap-1"
+                          >
+                            <Sparkles className="h-3 w-3" />
+                            Book
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </CardContent>
@@ -521,12 +620,22 @@ function PropertiesContent() {
         onFinished={() => loadProperties()}
       />
 
-      <Dialog open={isAddPropertyModalOpen} onOpenChange={(open) => !open && setIsAddPropertyModalOpen(false)}>
+      <Dialog
+        open={isAddPropertyModalOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsAddPropertyModalOpen(false);
+            setEditingProjectId(null);
+          }
+        }}
+      >
         <DialogContent className="sm:max-w-[640px] w-[calc(100vw-2rem)] max-h-[92dvh] overflow-y-auto sm:max-h-none sm:overflow-y-visible p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle>Add Property</DialogTitle>
+            <DialogTitle>{editingProjectId ? 'Edit Property' : 'Add Property'}</DialogTitle>
             <DialogDescription>
-              Create a new project card with its type, notes and first tower or phase.
+              {editingProjectId
+                ? 'Fix any wrong details — the property card and client-facing info update immediately.'
+                : 'Create a new project card with its type, notes and first tower or phase.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -609,33 +718,35 @@ function PropertiesContent() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="propertyBuildingName" className="text-xs">First Tower / Phase</Label>
-                <Input
-                  id="propertyBuildingName"
-                  className="h-10"
-                  value={propertyBuildingName}
-                  onChange={(event) => setPropertyBuildingName(event.target.value)}
-                  placeholder="Phase 1"
-                  required
-                />
-              </div>
+            {!editingProjectId && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="propertyBuildingName" className="text-xs">First Tower / Phase</Label>
+                  <Input
+                    id="propertyBuildingName"
+                    className="h-10"
+                    value={propertyBuildingName}
+                    onChange={(event) => setPropertyBuildingName(event.target.value)}
+                    placeholder="Phase 1"
+                    required
+                  />
+                </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="propertyTotalFloors" className="text-xs">Total Floors</Label>
-                <Input
-                  id="propertyTotalFloors"
-                  className="h-10"
-                  type="number"
-                  min="1"
-                  value={propertyTotalFloors}
-                  onChange={(event) => setPropertyTotalFloors(event.target.value)}
-                  placeholder="12"
-                  required
-                />
+                <div className="space-y-1.5">
+                  <Label htmlFor="propertyTotalFloors" className="text-xs">Total Floors</Label>
+                  <Input
+                    id="propertyTotalFloors"
+                    className="h-10"
+                    type="number"
+                    min="1"
+                    value={propertyTotalFloors}
+                    onChange={(event) => setPropertyTotalFloors(event.target.value)}
+                    placeholder="12"
+                    required
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="space-y-1.5">
               <Label htmlFor="propertyNotes" className="text-xs">Notes</Label>
@@ -659,58 +770,74 @@ function PropertiesContent() {
                 Cancel
               </Button>
               <Button type="submit" disabled={isCreatingProperty}>
-                {isCreatingProperty ? 'Adding...' : 'Add Property'}
+                {isCreatingProperty
+                  ? 'Saving...'
+                  : editingProjectId
+                    ? 'Save Changes'
+                    : 'Add Property'}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={isAddUnitModalOpen} onOpenChange={(open) => !open && setIsAddUnitModalOpen(false)}>
+      <Dialog
+        open={isAddUnitModalOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsAddUnitModalOpen(false);
+            setEditingUnitId(null);
+          }
+        }}
+      >
         <DialogContent className="sm:max-w-[560px] w-[calc(100vw-2rem)] max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
-            <DialogTitle>Add Property Unit</DialogTitle>
+            <DialogTitle>{editingUnitId ? 'Edit Property Unit' : 'Add Property Unit'}</DialogTitle>
             <DialogDescription>
-              Create a new available unit under a selected project and tower.
+              {editingUnitId
+                ? 'Correct the unit number, type, floor, area or price. Existing bookings stay untouched.'
+                : 'Create a new available unit under a selected project and tower.'}
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleCreateUnit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs">Project</Label>
-                <Select value={addProjectId} onValueChange={(val) => val && handleAddProjectChange(val)}>
-                  <SelectTrigger size="lg" className="w-full bg-muted/30">
-                    <span className="truncate text-left">{getProjectName(addProjectId)}</span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {projects.map((project) => (
-                      <SelectItem key={project.id} value={project.id}>
-                        {project.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            {!editingUnitId && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Project</Label>
+                  <Select value={addProjectId} onValueChange={(val) => val && handleAddProjectChange(val)}>
+                    <SelectTrigger size="lg" className="w-full bg-muted/30">
+                      <span className="truncate text-left">{getProjectName(addProjectId)}</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {projects.map((project) => (
+                        <SelectItem key={project.id} value={project.id}>
+                          {project.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-              <div className="space-y-1.5">
-                <Label className="text-xs">Building / Tower</Label>
-                <Select value={addBuildingId} onValueChange={(val) => val && setAddBuildingId(val)}>
-                  <SelectTrigger size="lg" className="w-full bg-muted/30">
-                    <span className="truncate text-left">
-                      {addUnitBuildings.find((building) => building.id === addBuildingId)?.name || 'Select building'}
-                    </span>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {addUnitBuildings.map((building) => (
-                      <SelectItem key={building.id} value={building.id}>
-                        {building.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Building / Tower</Label>
+                  <Select value={addBuildingId} onValueChange={(val) => val && setAddBuildingId(val)}>
+                    <SelectTrigger size="lg" className="w-full bg-muted/30">
+                      <span className="truncate text-left">
+                        {addUnitBuildings.find((building) => building.id === addBuildingId)?.name || 'Select building'}
+                      </span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {addUnitBuildings.map((building) => (
+                        <SelectItem key={building.id} value={building.id}>
+                          {building.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
@@ -795,8 +922,12 @@ function PropertiesContent() {
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={isCreatingUnit || !addBuildingId}>
-                {isCreatingUnit ? 'Adding...' : 'Add Unit'}
+              <Button type="submit" disabled={isCreatingUnit || (!editingUnitId && !addBuildingId)}>
+                {isCreatingUnit
+                  ? 'Saving...'
+                  : editingUnitId
+                    ? 'Save Changes'
+                    : 'Add Unit'}
               </Button>
             </DialogFooter>
           </form>
