@@ -1,15 +1,20 @@
 'use client';
 
-import React, { useState, useEffect, Suspense, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { motion } from 'motion/react';
 import { Building, Project, ProjectStatus, ProjectType, PROJECT_TYPES, PropertyUnit, UnitType } from '@/lib/types/crm';
 import { crmService } from '@/lib/crm-service';
+import { PROPERTY_CATEGORIES, CATEGORY_META, PropertyCategory, categoryForProjectType } from '@/lib/property-category';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { BookingModal } from '@/components/bookings/BookingModal';
 import { ConcurrencyTestModal } from '@/components/properties/ConcurrencyTestModal';
+import { StackingPlan } from '@/components/properties/StackingPlan';
+import { PlotGrid } from '@/components/properties/PlotGrid';
+import { UnitCard } from '@/components/properties/UnitCard';
+import { UnitDetailPanel } from '@/components/properties/UnitDetailPanel';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/common/EmptyState';
 import { KpiRowSkeleton, CardGridSkeleton } from '@/components/common/MotionPrimitives';
 import { Input } from '@/components/ui/input';
@@ -31,26 +36,41 @@ import {
 } from '@/components/ui/select';
 import { toast } from 'sonner';
 import {
-  CheckCircle,
-  XCircle,
   Zap,
   Filter,
-  Sparkles,
-  Layers,
   MapPin,
   Plus,
   Pencil,
   Building2,
 } from 'lucide-react';
 
+// A sensible default property/unit type per category, used when switching
+// tabs and opening the Add Property / Add Unit modals.
+const DEFAULT_PROJECT_TYPE: Record<PropertyCategory, ProjectType> = {
+  apartment: 'Apartment',
+  villa: 'Villa',
+  plot: 'Plot',
+  commercial: 'Commercial',
+  resale: 'Resale House',
+};
+const DEFAULT_UNIT_TYPE: Record<PropertyCategory, UnitType> = {
+  apartment: '2BHK',
+  villa: 'Villa',
+  plot: 'Plot',
+  commercial: 'Plot',
+  resale: 'Resale',
+};
+
 function PropertiesContent() {
   const searchParams = useSearchParams();
   const [projects, setProjects] = useState<(Project & { building_count: number; unit_count: number })[]>([]);
   const [buildings, setBuildings] = useState<Building[]>([]);
   const [units, setUnits] = useState<PropertyUnit[]>([]);
+  const [activeCategory, setActiveCategory] = useState<PropertyCategory>('apartment');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('All');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Available' | 'Booked'>('All');
   const [typeFilter, setTypeFilter] = useState<string>('All');
+  const [selectedUnitForDetail, setSelectedUnitForDetail] = useState<PropertyUnit | null>(null);
   const [isAddPropertyModalOpen, setIsAddPropertyModalOpen] = useState(false);
   const [propertyName, setPropertyName] = useState('');
   const [propertyLocation, setPropertyLocation] = useState('');
@@ -105,6 +125,37 @@ function PropertiesContent() {
     void Promise.resolve().then(loadProperties);
   }, [loadProperties]);
 
+  // Switching category: the project/unit filters below belonged to the old
+  // category's projects, so reset them rather than silently show nothing.
+  const handleCategoryChange = (category: PropertyCategory) => {
+    setActiveCategory(category);
+    setSelectedProjectId('All');
+    setTypeFilter('All');
+    setSelectedUnitForDetail(null);
+  };
+
+  const categorizedProjects = useMemo(() => {
+    const map: Record<PropertyCategory, typeof projects> = {
+      apartment: [], villa: [], plot: [], commercial: [], resale: [],
+    };
+    for (const p of projects) {
+      map[categoryForProjectType(p.property_type)].push(p);
+    }
+    return map;
+  }, [projects]);
+
+  const categoryProjects = categorizedProjects[activeCategory];
+  const categoryProjectIds = useMemo(() => new Set(categoryProjects.map((p) => p.id)), [categoryProjects]);
+  const categoryBuildings = useMemo(
+    () => buildings.filter((b) => categoryProjectIds.has(b.project_id)),
+    [buildings, categoryProjectIds]
+  );
+  const categoryBuildingIds = useMemo(() => new Set(categoryBuildings.map((b) => b.id)), [categoryBuildings]);
+  const categoryUnits = useMemo(
+    () => units.filter((u) => categoryBuildingIds.has(u.building_id)),
+    [units, categoryBuildingIds]
+  );
+
   const handleBookUnit = (unit: PropertyUnit) => {
     setSelectedUnitForBooking(unit);
     setIsBookingModalOpen(true);
@@ -113,20 +164,20 @@ function PropertiesContent() {
   const getProjectName = (projectId: string) =>
     projectId === 'All' ? 'All Projects' : projects.find((project) => project.id === projectId)?.name || 'All Projects';
 
-  const resetAddUnitForm = () => {
+  const resetAddUnitForm = (category: PropertyCategory = activeCategory) => {
     setUnitNumber('');
-    setUnitType('2BHK');
+    setUnitType(DEFAULT_UNIT_TYPE[category]);
     setUnitFloor('');
     setUnitArea('');
     setUnitPrice('');
   };
 
-  const resetAddPropertyForm = () => {
+  const resetAddPropertyForm = (category: PropertyCategory = activeCategory) => {
     setPropertyName('');
     setPropertyLocation('');
     setPropertyCity('');
     setPropertyStatus('Under Construction');
-    setPropertyType('Apartment');
+    setPropertyType(DEFAULT_PROJECT_TYPE[category]);
     setPropertyNotes('');
     setPropertyBuildingName('');
     setPropertyTotalFloors('');
@@ -216,7 +267,8 @@ function PropertiesContent() {
   };
 
   const openAddUnitModal = () => {
-    const initialProjectId = selectedProjectId !== 'All' ? selectedProjectId : projects[0]?.id || '';
+    const initialProjectId =
+      selectedProjectId !== 'All' ? selectedProjectId : categoryProjects[0]?.id || projects[0]?.id || '';
     const firstBuilding = buildings.find((building) => building.project_id === initialProjectId) || buildings[0];
     setEditingUnitId(null);
     setAddProjectId(initialProjectId || firstBuilding?.project_id || '');
@@ -245,12 +297,12 @@ function PropertiesContent() {
 
   const handleCreateUnit = async (event: React.FormEvent) => {
     event.preventDefault();
-    const floor = Number(unitFloor);
+    const floor = Number(unitFloor) || 1;
     const area = Number(unitArea);
     const price = Number(unitPrice);
     const isEditing = Boolean(editingUnitId);
 
-    if ((!isEditing && !addBuildingId) || !unitNumber.trim() || floor <= 0 || area <= 0 || price <= 0) {
+    if ((!isEditing && !addBuildingId) || !unitNumber.trim() || area <= 0 || price <= 0) {
       toast.error('Please enter valid unit details.');
       return;
     }
@@ -289,9 +341,11 @@ function PropertiesContent() {
     }
   };
 
-  const availableCount = units.filter((u) => u.status === 'Available').length;
-  const bookedCount = units.filter((u) => u.status === 'Booked').length;
+  const availableCount = categoryUnits.filter((u) => u.status === 'Available').length;
+  const bookedCount = categoryUnits.filter((u) => u.status === 'Booked').length;
   const addUnitBuildings = buildings.filter((building) => building.project_id === addProjectId);
+  const isPlotLike = activeCategory === 'plot' || activeCategory === 'commercial';
+  const hasFloors = activeCategory === 'apartment';
 
   const inventoryActions = (
     <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full sm:w-auto">
@@ -350,276 +404,253 @@ function PropertiesContent() {
               Property Inventory
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-              Browse projects, towers, floor inventory, and unit reservation status.
+              Apartments, villas, plots, commercial and resale — each shown the way it actually sells.
             </p>
           </div>
           {inventoryActions}
         </div>
 
-        {/* Master Projects Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-          {projects.map((proj) => {
-            const isSelected = selectedProjectId === proj.id;
+        {/* Property Category Tabs */}
+        <div className="flex items-center gap-1.5 flex-wrap bg-card shadow-card rounded-2xl p-2">
+          {PROPERTY_CATEGORIES.map((cat) => {
+            const meta = CATEGORY_META[cat];
+            const Icon = meta.icon;
+            const count = categorizedProjects[cat].length;
+            const active = activeCategory === cat;
             return (
-              <div
-                key={proj.id}
-                onClick={() => setSelectedProjectId(isSelected ? 'All' : proj.id)}
-                className={`group relative overflow-hidden rounded-2xl border p-5 transition-all duration-200 cursor-pointer ${
-                  isSelected
-                    ? 'border-foreground bg-card shadow-sm'
-                    : 'border-border/70 bg-card hover:border-foreground/20 hover:shadow-2xs'
+              <button
+                key={cat}
+                type="button"
+                onClick={() => handleCategoryChange(cat)}
+                className={`relative px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                  active ? 'text-white' : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="font-semibold text-sm text-foreground group-hover:text-primary transition truncate">
-                      {proj.name}
-                    </h3>
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
-                      <MapPin className="h-3 w-3" />
-                      <span>{proj.location}, {proj.city}</span>
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <Badge
-                      variant="outline"
-                      className={`text-[10px] ${
-                        proj.status === 'Ready to Move'
-                          ? 'border-border bg-background text-foreground'
-                          : 'border-border bg-muted text-foreground'
-                      }`}
-                    >
-                      {proj.status}
-                    </Badge>
-                    {proj.property_type && (
-                      <Badge variant="info" className="text-[10px]">
-                        {proj.property_type}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-
-                {proj.description && (
-                  <p className="mt-2 text-[11px] text-muted-foreground line-clamp-2" title={proj.description}>
-                    {proj.description}
-                  </p>
+                {active && (
+                  <motion.span
+                    layoutId="propertyCategoryPill"
+                    transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 shadow-xs"
+                  />
                 )}
-
-                <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground">
-                  <div className="flex items-center gap-1">
-                    <Layers className="h-3.5 w-3.5" />
-                    <span>{proj.building_count} Towers/Phases</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-foreground">{proj.unit_count} Units</span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        openEditPropertyModal(proj);
-                      }}
-                      className="h-7 px-2 text-[11px] rounded-full border-border bg-background hover:bg-muted flex items-center gap-1"
-                      title="Edit property details"
-                    >
-                      <Pencil className="h-3 w-3" />
-                      Edit
-                    </Button>
-                  </div>
-                </div>
-              </div>
+                <span className="relative z-10 flex items-center gap-1.5">
+                  <Icon className="h-3.5 w-3.5" />
+                  {meta.label}
+                  <span className={active ? 'text-white/80' : 'text-muted-foreground/70'}>({count})</span>
+                </span>
+              </button>
             );
           })}
         </div>
 
-        {/* Unit Matrix Filter Bar */}
-        <div className="flex flex-col gap-3 bg-card p-3 rounded-2xl border border-border/70 shadow-2xs xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full xl:w-auto">
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-semibold uppercase tracking-wider shrink-0 w-full sm:w-auto">
-              <Filter className="h-3.5 w-3.5" />
-              <span>Filters:</span>
-            </div>
-
-            {/* Project Filter */}
-            <Select value={selectedProjectId} onValueChange={(val) => val && setSelectedProjectId(val)}>
-              <SelectTrigger className="flex-1 sm:flex-none sm:w-[180px] text-xs h-9 rounded-full bg-muted/40 border-transparent min-w-0">
-                <span className="truncate text-left">{getProjectName(selectedProjectId)}</span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="All">All Projects</SelectItem>
-                {projects.map((p) => (
-                  <SelectItem key={p.id} value={p.id} className="text-xs">
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {/* Availability Filter */}
-            <Select
-              value={statusFilter}
-              onValueChange={(val) => val && setStatusFilter(val as 'All' | 'Available' | 'Booked')}
-            >
-              <SelectTrigger className="flex-1 sm:flex-none sm:w-[140px] text-xs h-9 rounded-full bg-muted/40 border-transparent min-w-0">
-                <span className="truncate text-left">
-                  {statusFilter === 'All' ? 'All Status' : statusFilter}
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="All">All Status</SelectItem>
-                <SelectItem value="Available">Available</SelectItem>
-                <SelectItem value="Booked">Booked</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {/* Type Filter */}
-            <Select value={typeFilter} onValueChange={(val) => val && setTypeFilter(val)}>
-              <SelectTrigger className="flex-1 sm:flex-none sm:w-[130px] text-xs h-9 rounded-full bg-muted/40 border-transparent min-w-0">
-                <span className="truncate text-left">
-                  {typeFilter === 'All' ? 'All Types' : typeFilter}
-                </span>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="All">All Types</SelectItem>
-                <SelectItem value="1BHK">1BHK</SelectItem>
-                <SelectItem value="2BHK">2BHK</SelectItem>
-                <SelectItem value="3BHK">3BHK</SelectItem>
-                <SelectItem value="Penthouse">Penthouse</SelectItem>
-                <SelectItem value="Villa">Villa</SelectItem>
-              </SelectContent>
-            </Select>
+        {categoryProjects.length === 0 ? (
+          <div className="rounded-2xl border border-border bg-card">
+            <EmptyState
+              icon={CATEGORY_META[activeCategory].icon}
+              title={`No ${CATEGORY_META[activeCategory].label.toLowerCase()} yet`}
+              description={`Add a property under this category to start tracking its ${isPlotLike ? 'plots' : 'units'}.`}
+              action={
+                <Button size="sm" onClick={openAddPropertyModal} className="h-8 text-xs">
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Property
+                </Button>
+              }
+            />
           </div>
-
-          {/* Availability Counters */}
-          <div className="flex items-center gap-2 text-xs flex-wrap sm:flex-nowrap">
-            <span className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-background text-foreground border border-border font-medium">
-              <span className="h-1.5 w-1.5 rounded-full bg-foreground" />
-              {availableCount} Available
-            </span>
-            <span className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-muted text-muted-foreground border border-border font-medium">
-              <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground" />
-              {bookedCount} Booked
-            </span>
-          </div>
-        </div>
-
-        {/* Units Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
-          {units.length === 0 ? (
-            <div className="col-span-full rounded-lg border border-border bg-card">
-              <EmptyState
-                icon={Building2}
-                title="No property units found"
-                description="No units match the current filter parameters. Try broadening your search."
-              />
-            </div>
-          ) : (
-            units.map((unit) => {
-              const isBooked = unit.status === 'Booked';
-
-              return (
-                <Card
-                  key={unit.id}
-                  className={`relative overflow-hidden transition-all duration-150 bg-card border ${
-                    isBooked
-                      ? 'border-border/60 bg-muted/20 opacity-80'
-                      : 'border-border hover:border-primary/50 hover:shadow-2xs'
-                  }`}
-                >
-                  <CardContent className="p-4 space-y-3">
-                    {/* Unit Header */}
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="font-bold text-sm text-foreground">
-                            {unit.unit_number}
-                          </h4>
-                          <span className="text-[11px] text-muted-foreground">
-                            • Flr {unit.floor}
-                          </span>
+        ) : (
+          <>
+            {/* Master Projects Grid (filtered to the active category) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+              {categoryProjects.map((proj) => {
+                const isSelected = selectedProjectId === proj.id;
+                return (
+                  <div
+                    key={proj.id}
+                    onClick={() => setSelectedProjectId(isSelected ? 'All' : proj.id)}
+                    className={`group relative overflow-hidden rounded-2xl border p-5 transition-all duration-200 cursor-pointer ${
+                      isSelected
+                        ? 'border-foreground bg-card shadow-sm'
+                        : 'border-border/70 bg-card hover:border-foreground/20 hover:shadow-2xs'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-sm text-foreground group-hover:text-primary transition truncate">
+                          {proj.name}
+                        </h3>
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
+                          <MapPin className="h-3 w-3" />
+                          <span>{proj.location}, {proj.city}</span>
                         </div>
-                        <p className="text-[11px] text-muted-foreground truncate max-w-[170px]">
-                          {unit.building?.name || 'Main Tower'}
-                        </p>
                       </div>
-
-                      <Badge
-                        variant={isBooked ? 'secondary' : 'outline'}
-                        className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 ${
-                          isBooked
-                            ? 'bg-muted text-muted-foreground'
-                            : 'border-success/30 bg-success/10 text-success'
-                        }`}
-                      >
-                        {isBooked ? (
-                          <span className="flex items-center gap-1">
-                            <XCircle className="h-3 w-3" /> Booked
-                          </span>
-                        ) : (
-                          <span className="flex items-center gap-1">
-                            <CheckCircle className="h-3 w-3 text-success" /> Available
-                          </span>
+                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] ${
+                            proj.status === 'Ready to Move'
+                              ? 'border-border bg-background text-foreground'
+                              : 'border-border bg-muted text-foreground'
+                          }`}
+                        >
+                          {proj.status}
+                        </Badge>
+                        {proj.property_type && (
+                          <Badge variant="info" className="text-[10px]">
+                            {proj.property_type}
+                          </Badge>
                         )}
-                      </Badge>
-                    </div>
-
-                    {/* Unit Specs */}
-                    <div className="grid grid-cols-2 gap-2 text-xs py-2 px-2.5 rounded-md bg-muted/40 border border-border/50">
-                      <div>
-                        <span className="text-muted-foreground block text-[10px] uppercase font-medium">Type</span>
-                        <span className="font-semibold text-foreground">{unit.type}</span>
-                      </div>
-                      <div>
-                        <span className="text-muted-foreground block text-[10px] uppercase font-medium">Area</span>
-                        <span className="font-semibold text-foreground">{unit.area_sqft} sqft</span>
                       </div>
                     </div>
 
-                    {/* Price & Action */}
-                    <div className="pt-2 border-t border-border/60 flex items-center justify-between">
-                      <div>
-                        <span className="text-[9px] uppercase text-muted-foreground font-semibold block">
-                          Price
-                        </span>
-                        <span className="text-sm font-bold text-foreground">
-                          ₹{unit.price.toLocaleString('en-IN')}
-                        </span>
-                      </div>
+                    {proj.description && (
+                      <p className="mt-2 text-[11px] text-muted-foreground line-clamp-2" title={proj.description}>
+                        {proj.description}
+                      </p>
+                    )}
 
-                      {isBooked ? (
-                        <span className="text-[11px] text-muted-foreground font-medium italic">
-                          Locked
+                    <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground">
+                      <div className="flex items-center gap-1">
+                        <Building2 className="h-3.5 w-3.5" />
+                        <span>{proj.building_count} {isPlotLike ? 'Blocks' : 'Towers/Phases'}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-foreground">
+                          {proj.unit_count} {isPlotLike ? 'Plots' : 'Units'}
                         </span>
-                      ) : (
-                        <div className="flex items-center gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openEditUnitModal(unit)}
-                            className="h-7 px-2 text-xs border-border bg-background hover:bg-muted flex items-center gap-1"
-                            title="Edit unit details"
-                          >
-                            <Pencil className="h-3 w-3" />
-                            Edit
-                          </Button>
-                          <Button
-                            size="sm"
-                            onClick={() => handleBookUnit(unit)}
-                            className="h-7 px-2.5 text-xs font-medium shadow-2xs flex items-center gap-1"
-                          >
-                            <Sparkles className="h-3 w-3" />
-                            Book
-                          </Button>
-                        </div>
-                      )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openEditPropertyModal(proj);
+                          }}
+                          className="h-7 px-2 text-[11px] rounded-full border-border bg-background hover:bg-muted flex items-center gap-1"
+                          title="Edit property details"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          Edit
+                        </Button>
+                      </div>
                     </div>
-                  </CardContent>
-                </Card>
-              );
-            })
-          )}
-        </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Filter Bar */}
+            <div className="flex flex-col gap-3 bg-card p-3 rounded-2xl shadow-card xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full xl:w-auto">
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-semibold uppercase tracking-wider shrink-0 w-full sm:w-auto">
+                  <Filter className="h-3.5 w-3.5" />
+                  <span>Filters:</span>
+                </div>
+
+                <Select value={selectedProjectId} onValueChange={(val) => val && setSelectedProjectId(val)}>
+                  <SelectTrigger className="flex-1 sm:flex-none sm:w-[180px] text-xs h-9 rounded-full bg-muted/40 border-transparent min-w-0">
+                    <span className="truncate text-left">{getProjectName(selectedProjectId)}</span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="All">All Projects</SelectItem>
+                    {categoryProjects.map((p) => (
+                      <SelectItem key={p.id} value={p.id} className="text-xs">
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select
+                  value={statusFilter}
+                  onValueChange={(val) => val && setStatusFilter(val as 'All' | 'Available' | 'Booked')}
+                >
+                  <SelectTrigger className="flex-1 sm:flex-none sm:w-[140px] text-xs h-9 rounded-full bg-muted/40 border-transparent min-w-0">
+                    <span className="truncate text-left">
+                      {statusFilter === 'All' ? 'All Status' : statusFilter}
+                    </span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="All">All Status</SelectItem>
+                    <SelectItem value="Available">Available</SelectItem>
+                    <SelectItem value="Booked">Booked</SelectItem>
+                  </SelectContent>
+                </Select>
+
+                <Select value={typeFilter} onValueChange={(val) => val && setTypeFilter(val)}>
+                  <SelectTrigger className="flex-1 sm:flex-none sm:w-[130px] text-xs h-9 rounded-full bg-muted/40 border-transparent min-w-0">
+                    <span className="truncate text-left">
+                      {typeFilter === 'All' ? 'All Types' : typeFilter}
+                    </span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="All">All Types</SelectItem>
+                    {(isPlotLike
+                      ? ['Plot']
+                      : activeCategory === 'villa'
+                        ? ['Villa']
+                        : activeCategory === 'resale'
+                          ? ['Resale']
+                          : ['1BHK', '2BHK', '3BHK', '4BHK', 'Penthouse', 'Studio']
+                    ).map((t) => (
+                      <SelectItem key={t} value={t}>{t}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs flex-wrap sm:flex-nowrap">
+                <span className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-background text-foreground border border-border font-medium">
+                  <span className="h-1.5 w-1.5 rounded-full bg-foreground" />
+                  {availableCount} Available
+                </span>
+                <span className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-muted text-muted-foreground border border-border font-medium">
+                  <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground" />
+                  {bookedCount} Booked
+                </span>
+              </div>
+            </div>
+
+            {selectedUnitForDetail && (
+              <UnitDetailPanel
+                unit={selectedUnitForDetail}
+                onClose={() => setSelectedUnitForDetail(null)}
+                onEdit={openEditUnitModal}
+                onBook={handleBookUnit}
+              />
+            )}
+
+            {/* Inventory view — shaped to how this category actually sells */}
+            {categoryUnits.length === 0 ? (
+              <div className="rounded-lg border border-border bg-card">
+                <EmptyState
+                  icon={Building2}
+                  title="No property units found"
+                  description="No units match the current filter parameters. Try broadening your search."
+                />
+              </div>
+            ) : hasFloors ? (
+              <StackingPlan
+                buildings={categoryBuildings}
+                units={categoryUnits}
+                selectedUnitId={selectedUnitForDetail?.id}
+                onSelectUnit={setSelectedUnitForDetail}
+              />
+            ) : isPlotLike ? (
+              <PlotGrid
+                buildings={categoryBuildings}
+                units={categoryUnits}
+                selectedUnitId={selectedUnitForDetail?.id}
+                onSelectUnit={setSelectedUnitForDetail}
+              />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
+                {categoryUnits.map((unit) => (
+                  <UnitCard key={unit.id} unit={unit} onEdit={openEditUnitModal} onBook={handleBookUnit} />
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       {/* Booking Modal */}
@@ -655,7 +686,7 @@ function PropertiesContent() {
             <DialogDescription>
               {editingProjectId
                 ? 'Fix any wrong details — the property card and client-facing info update immediately.'
-                : 'Create a new project card with its type, notes and first tower or phase.'}
+                : 'Create a new project card with its type, notes and first tower, block or phase.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -741,19 +772,23 @@ function PropertiesContent() {
             {!editingProjectId && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="propertyBuildingName" className="text-xs">First Tower / Phase</Label>
+                  <Label htmlFor="propertyBuildingName" className="text-xs">
+                    {isPlotLike ? 'First Block / Phase' : 'First Tower / Phase'}
+                  </Label>
                   <Input
                     id="propertyBuildingName"
                     className="h-10"
                     value={propertyBuildingName}
                     onChange={(event) => setPropertyBuildingName(event.target.value)}
-                    placeholder="Phase 1"
+                    placeholder={isPlotLike ? 'Block A' : 'Phase 1'}
                     required
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="propertyTotalFloors" className="text-xs">Total Floors</Label>
+                  <Label htmlFor="propertyTotalFloors" className="text-xs">
+                    {hasFloors ? 'Total Floors' : 'Total Units Planned'}
+                  </Label>
                   <Input
                     id="propertyTotalFloors"
                     className="h-10"
@@ -761,7 +796,7 @@ function PropertiesContent() {
                     min="1"
                     value={propertyTotalFloors}
                     onChange={(event) => setPropertyTotalFloors(event.target.value)}
-                    placeholder="12"
+                    placeholder={hasFloors ? '12' : '20'}
                     required
                   />
                 </div>
@@ -816,7 +851,7 @@ function PropertiesContent() {
             <DialogDescription>
               {editingUnitId
                 ? 'Correct the unit number, type, floor, area or price. Existing bookings stay untouched.'
-                : 'Create a new available unit under a selected project and tower.'}
+                : 'Create a new available unit under a selected project and tower or block.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -840,7 +875,7 @@ function PropertiesContent() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs">Building / Tower</Label>
+                  <Label className="text-xs">Building / Tower / Block</Label>
                   <Select value={addBuildingId} onValueChange={(val) => val && setAddBuildingId(val)}>
                     <SelectTrigger size="lg" className="w-full bg-muted/30">
                       <span className="truncate text-left">
@@ -861,25 +896,27 @@ function PropertiesContent() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="unitNumber" className="text-xs">Unit Number</Label>
+                <Label htmlFor="unitNumber" className="text-xs">
+                  {isPlotLike ? 'Plot Number' : 'Unit Number'}
+                </Label>
                 <Input
                   id="unitNumber"
                   className="h-10"
                   value={unitNumber}
                   onChange={(event) => setUnitNumber(event.target.value)}
-                  placeholder="A-501"
+                  placeholder={isPlotLike ? 'P-14' : 'A-501'}
                   required
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs">Unit Type</Label>
+                <Label className="text-xs">Type</Label>
                 <Select value={unitType} onValueChange={(val) => val && setUnitType(val as UnitType)}>
                   <SelectTrigger size="lg" className="w-full bg-muted/30">
                     <span className="truncate text-left">{unitType}</span>
                   </SelectTrigger>
                   <SelectContent>
-                    {['1BHK', '2BHK', '3BHK', '4BHK', 'Penthouse', 'Studio', 'Villa'].map((type) => (
+                    {['1BHK', '2BHK', '3BHK', '4BHK', 'Penthouse', 'Studio', 'Villa', 'Plot', 'Resale'].map((type) => (
                       <SelectItem key={type} value={type}>
                         {type}
                       </SelectItem>
@@ -890,19 +927,21 @@ function PropertiesContent() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="unitFloor" className="text-xs">Floor</Label>
-                <Input
-                  id="unitFloor"
-                  className="h-10"
-                  type="number"
-                  min="1"
-                  value={unitFloor}
-                  onChange={(event) => setUnitFloor(event.target.value)}
-                  placeholder="5"
-                  required
-                />
-              </div>
+              {hasFloors && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="unitFloor" className="text-xs">Floor</Label>
+                  <Input
+                    id="unitFloor"
+                    className="h-10"
+                    type="number"
+                    min="1"
+                    value={unitFloor}
+                    onChange={(event) => setUnitFloor(event.target.value)}
+                    placeholder="5"
+                    required
+                  />
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <Label htmlFor="unitArea" className="text-xs">Area Sqft</Label>

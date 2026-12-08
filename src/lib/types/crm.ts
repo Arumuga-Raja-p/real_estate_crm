@@ -99,7 +99,10 @@ export type ProjectType =
   | 'Row House'
   | 'Commercial'
   | 'Studio'
-  | 'Farm House';
+  | 'Farm House'
+  | 'Resale House'
+  | 'Commercial Land'
+  | 'Commercial Plot';
 
 export const PROJECT_TYPES: ProjectType[] = [
   'Apartment',
@@ -110,6 +113,9 @@ export const PROJECT_TYPES: ProjectType[] = [
   'Commercial',
   'Studio',
   'Farm House',
+  'Resale House',
+  'Commercial Land',
+  'Commercial Plot',
 ];
 
 export interface Project {
@@ -136,7 +142,7 @@ export interface Building {
   units?: PropertyUnit[];
 }
 
-export type UnitType = '1BHK' | '2BHK' | '3BHK' | '4BHK' | 'Penthouse' | 'Studio' | 'Villa';
+export type UnitType = '1BHK' | '2BHK' | '3BHK' | '4BHK' | 'Penthouse' | 'Studio' | 'Villa' | 'Plot' | 'Resale';
 export type UnitStatus = 'Available' | 'Booked';
 
 export interface PropertyUnit {

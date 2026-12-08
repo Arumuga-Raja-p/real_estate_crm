@@ -75,10 +75,10 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
     <aside
       className={`
         bg-sidebar flex-col shrink-0 select-none shadow-[4px_0_24px_-6px_rgba(16,24,40,0.06)] dark:shadow-[4px_0_24px_-6px_rgba(0,0,0,0.45)]
-        w-64 xl:w-72 h-screen sticky top-0
+        w-64 xl:w-72 lg:flex lg:sticky lg:top-0 lg:h-screen
         ${open
-          ? 'flex fixed inset-y-0 left-0 z-50 w-[85vw] max-w-72 shadow-2xl animate-in slide-in-from-left duration-200'
-          : 'hidden'} lg:flex
+          ? 'flex fixed inset-y-0 left-0 z-50 h-screen w-[85vw] max-w-72 shadow-2xl animate-in slide-in-from-left duration-200'
+          : 'hidden'}
       `}
     >
       {/* Workspace / Brand Header */}

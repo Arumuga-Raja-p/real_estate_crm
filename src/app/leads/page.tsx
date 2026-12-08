@@ -281,7 +281,7 @@ function LeadsPageInner() {
         )}
 
         {/* Search & Filter Bar */}
-        <div className="flex flex-col gap-3 bg-card p-3 rounded-lg border border-border shadow-2xs">
+        <div className="flex flex-col gap-3 bg-card p-3 rounded-2xl shadow-card">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
             {/* Search */}
             <div className="relative flex-1 w-full min-w-0">
@@ -290,7 +290,7 @@ function LeadsPageInner() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by name, phone, email, notes..."
-                className="pl-9 text-xs bg-muted/30 border-border/70"
+                className="pl-9 text-xs bg-muted/40 border-transparent"
               />
             </div>
 

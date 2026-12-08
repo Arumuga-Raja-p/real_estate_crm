@@ -166,6 +166,14 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* Instant, visible focus for any interactive element that doesn't already
+     set its own focus-visible ring (shadcn controls do, via buttonVariants). */
+  a:focus-visible,
+  button:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   body {
     @apply bg-background text-foreground;
   }

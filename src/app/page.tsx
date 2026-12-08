@@ -187,7 +187,7 @@ export default function DashboardPage() {
         >
           <div className="flex items-center gap-2.5 text-xs sm:text-sm">
             <span className="relative flex h-2.5 w-2.5 shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
             </span>
             <span className="font-medium text-foreground">
@@ -218,10 +218,10 @@ export default function DashboardPage() {
             transition={{ duration: 0.6, ease: EXPO, delay: 0.02 }}
             whileHover={{ y: -4, transition: { duration: 0.35, ease: EXPO } }}
           >
-          <Card className="border-0 ring-0 bg-gradient-to-br from-emerald-500 to-emerald-700 text-white rounded-[20px] shadow-[0_12px_28px_-6px_rgba(16,185,129,0.42)]">
+          <Card className="border-0 ring-0 bg-gradient-to-br from-emerald-500 to-emerald-700 text-white rounded-[20px] shadow-glow-primary">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-emerald-50/85">
-                Total Closed Revenue
+              <CardTitle className="text-[11px] font-semibold text-emerald-50/85">
+                Total closed revenue
               </CardTitle>
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 backdrop-blur-xs text-white">
                 <IndianRupee className="h-4 w-4" />
@@ -255,8 +255,8 @@ export default function DashboardPage() {
           >
           <Card className="rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Active Inquiries
+              <CardTitle className="text-[11px] font-semibold text-muted-foreground">
+                Active inquiries
               </CardTitle>
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
                 <Users className="h-4 w-4" />
@@ -287,8 +287,8 @@ export default function DashboardPage() {
           >
           <Card className="rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Available Inventory
+              <CardTitle className="text-[11px] font-semibold text-muted-foreground">
+                Available inventory
               </CardTitle>
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
                 <Building2 className="h-4 w-4" />
@@ -314,8 +314,8 @@ export default function DashboardPage() {
           >
           <Card className="rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Follow-Ups Today
+              <CardTitle className="text-[11px] font-semibold text-muted-foreground">
+                Follow-ups today
               </CardTitle>
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
                 <Clock className="h-4 w-4" />
@@ -376,7 +376,7 @@ export default function DashboardPage() {
                   <div className="flex flex-col sm:flex-row items-center gap-4">
                     {/* Donut Chart */}
                     <div className="relative h-28 w-28 shrink-0 flex items-center justify-center mx-auto sm:mx-0">
-                      <svg className="h-full w-full -rotate-90" viewBox="0 0 100 100">
+                      <svg className="h-full w-full -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
                         <circle
                           cx="50"
                           cy="50"
@@ -403,7 +403,7 @@ export default function DashboardPage() {
                               scale: 1,
                             }}
                             transition={{ duration: 0.5, delay: 0.08 * idx, ease: EXPO }}
-                            className="transition-all duration-300 cursor-pointer"
+                            className="transition-[stroke-width] duration-300 cursor-pointer"
                             onClick={() => setSelectedPipelineStage(s.stage)}
                           />
                         ))}
@@ -421,7 +421,7 @@ export default function DashboardPage() {
                             {metrics.leadsByStage[selectedPipelineStage] ?? metrics.totalLeads}
                           </motion.span>
                         </AnimatePresence>
-                        <span className="text-[9px] font-medium text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mt-0.5">
+                        <span className="text-[9px] font-medium text-emerald-600 dark:text-emerald-400 mt-0.5">
                           {selectedPipelineStage}
                         </span>
                       </div>
@@ -436,7 +436,7 @@ export default function DashboardPage() {
                             key={s.stage}
                             type="button"
                             onClick={() => setSelectedPipelineStage(s.stage)}
-                            className={`flex items-center justify-between p-1.5 rounded-lg text-left transition cursor-pointer ${
+                            className={`flex items-center justify-between p-1.5 rounded-lg text-left transition active:scale-[0.97] cursor-pointer ${
                               isSelected
                                 ? 'bg-muted font-semibold ring-1 ring-border'
                                 : 'hover:bg-muted/50'
@@ -568,7 +568,7 @@ export default function DashboardPage() {
                   .filter((bucket) => bucket.items.length > 0)
                   .map((bucket) => (
                     <div key={bucket.key}>
-                      <div className="px-4 pt-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                      <div className="px-4 pt-3 pb-1.5 text-[11px] font-bold text-muted-foreground flex items-center gap-2">
                         {bucket.label}
                         <Badge variant="outline" className="text-[10px] font-semibold">
                           {bucket.items.length}

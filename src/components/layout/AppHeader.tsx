@@ -92,7 +92,7 @@ export function AppHeader({ title, subtitle, actionButton, onMenuClick }: AppHea
         </button>
         {title ? (
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold tracking-tight text-foreground leading-tight truncate">
+            <h1 className="text-lg sm:text-2xl 2xl:text-3xl font-bold tracking-tight text-foreground leading-tight truncate">
               {title}
             </h1>
             {subtitle && <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 sm:mt-1 max-w-xl leading-snug line-clamp-2">{subtitle}</p>}
@@ -119,7 +119,7 @@ export function AppHeader({ title, subtitle, actionButton, onMenuClick }: AppHea
             setCmdQuery('');
             setCmdOpen(true);
           }}
-          className="relative hidden lg:flex items-center w-80 h-10 rounded-full pl-9 pr-3 text-sm bg-muted/70 hover:bg-accent/70 text-muted-foreground transition-colors shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] cursor-pointer text-left"
+          className="relative hidden lg:flex items-center w-48 xl:w-64 2xl:w-80 h-10 rounded-full pl-9 pr-3 text-sm bg-muted/70 hover:bg-accent/70 text-muted-foreground transition-colors shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)] cursor-pointer text-left"
         >
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-primary" />
           <span className="flex-1 truncate">Quick jump, search CRM...</span>

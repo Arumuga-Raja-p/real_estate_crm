@@ -213,7 +213,7 @@ export default function BookingsPage() {
             <Table>
               <TableHeader className="bg-muted/40">
                 <TableRow>
-                  <TableHead className="font-semibold text-foreground text-xs">Booking ID</TableHead>
+                  <TableHead className="font-semibold text-foreground text-xs">Date</TableHead>
                   <TableHead className="font-semibold text-foreground text-xs">Customer / Lead</TableHead>
                   <TableHead className="font-semibold text-foreground text-xs">Property Unit</TableHead>
                   <TableHead className="font-semibold text-foreground text-xs">Price</TableHead>
@@ -229,13 +229,8 @@ export default function BookingsPage() {
                     key={booking.id}
                     className={`hover:bg-muted/30 ${booking.status === 'Cancelled' ? 'opacity-60' : ''}`}
                   >
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      <span className="font-semibold text-foreground">
-                        {booking.id.replace('booking-', '#BK-')}
-                      </span>
-                      <span className="text-[10px] block">
-                        {new Date(booking.booking_date).toLocaleDateString()}
-                      </span>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {new Date(booking.booking_date).toLocaleDateString()}
                     </TableCell>
 
                     <TableCell>
