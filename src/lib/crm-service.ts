@@ -474,6 +474,50 @@ export const crmService = {
     return newLead;
   },
 
+  async updateLeadDetails(
+    id: string,
+    input: {
+      first_name: string;
+      last_name: string;
+      phone: string;
+      email?: string | null;
+      budget_min: number;
+      budget_max: number;
+      preferred_type?: string | null;
+      client_notes?: string | null;
+    }
+  ): Promise<void> {
+    const payload = {
+      first_name: input.first_name,
+      last_name: input.last_name,
+      phone: input.phone,
+      email: input.email || null,
+      budget_min: input.budget_min,
+      budget_max: input.budget_max,
+      preferred_type: input.preferred_type || null,
+      client_notes: input.client_notes || null,
+      updated_at: new Date().toISOString(),
+    };
+
+    const supabase = createClient();
+    if (supabase) {
+      try {
+        const { error } = await supabase.from('leads').update(payload).eq('id', id);
+        if (!error) return;
+        console.error('Supabase updateLeadDetails error:', error);
+      } catch (err) {
+        console.error('Failed to update lead details in Supabase:', err);
+      }
+    }
+
+    crmStore.init();
+    const lead = crmStore.leads.find((l) => l.id === id);
+    if (lead) {
+      Object.assign(lead, payload);
+      crmStore.persist();
+    }
+  },
+
   async updateLeadStage(id: string, stage: LeadStage): Promise<void> {
     const currentUser = this.getCurrentUser();
     const supabase = createClient();

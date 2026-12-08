@@ -21,6 +21,15 @@ import {
 } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import {
   Phone,
   Mail,
   IndianRupee,
@@ -33,6 +42,7 @@ import {
   UserCheck,
   History,
   StickyNote,
+  Pencil,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -51,6 +61,18 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   const [reschedulingNoteId, setReschedulingNoteId] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+
+  // Edit lead details (fixes data entry mistakes made while adding the lead)
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [editFirstName, setEditFirstName] = useState('');
+  const [editLastName, setEditLastName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editBudgetMin, setEditBudgetMin] = useState('');
+  const [editBudgetMax, setEditBudgetMax] = useState('');
+  const [editPreferredType, setEditPreferredType] = useState('2BHK');
+  const [editClientNotes, setEditClientNotes] = useState('');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   useEffect(() => {
     loadLeadData();
@@ -116,6 +138,52 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
       toast.error('Failed to update follow-up.');
     } finally {
       setActionLoadingId(null);
+    }
+  };
+
+  const openEditModal = () => {
+    if (!lead) return;
+    setEditFirstName(lead.first_name);
+    setEditLastName(lead.last_name);
+    setEditPhone(lead.phone);
+    setEditEmail(lead.email || '');
+    setEditBudgetMin(String(lead.budget_min));
+    setEditBudgetMax(String(lead.budget_max));
+    setEditPreferredType(lead.preferred_type || '2BHK');
+    setEditClientNotes(lead.client_notes || '');
+    setIsEditModalOpen(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lead) return;
+
+    const budgetMin = Number(editBudgetMin);
+    const budgetMax = Number(editBudgetMax);
+    if (!editFirstName.trim() || !editLastName.trim() || !editPhone.trim() || budgetMin < 0 || budgetMax < budgetMin) {
+      toast.error('Please enter valid lead details.');
+      return;
+    }
+
+    setIsSavingEdit(true);
+    try {
+      await crmService.updateLeadDetails(lead.id, {
+        first_name: editFirstName.trim(),
+        last_name: editLastName.trim(),
+        phone: editPhone.trim(),
+        email: editEmail.trim(),
+        budget_min: budgetMin,
+        budget_max: budgetMax,
+        preferred_type: editPreferredType,
+        client_notes: editClientNotes.trim(),
+      });
+      toast.success('Lead details updated.');
+      setIsEditModalOpen(false);
+      loadLeadData();
+    } catch {
+      toast.error('Failed to update lead details.');
+    } finally {
+      setIsSavingEdit(false);
     }
   };
 
@@ -209,10 +277,19 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
           {/* Left Column: Lead Overview Card (sticky so it stays in view while the right column scrolls) */}
           <div className="space-y-6 lg:sticky lg:top-24">
             <Card className="shadow-2xs">
-              <CardHeader className="pb-3 border-b border-border/60">
-                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <CardHeader className="pb-3 border-b border-border/60 flex flex-row items-center justify-between">
+                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">
                   Prospect Specifications
                 </CardTitle>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={openEditModal}
+                  className="h-6 px-2 text-[11px] border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 flex items-center gap-1"
+                >
+                  <Pencil className="h-3 w-3" />
+                  Edit
+                </Button>
               </CardHeader>
               <CardContent className="p-4 space-y-4">
                 {/* Contact Info */}
@@ -308,11 +385,20 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
           <div className="lg:col-span-2 space-y-6">
             {/* Client Notes captured while adding the lead */}
             <Card className="shadow-2xs">
-              <CardHeader className="pb-3 border-b border-border/60">
-                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <CardHeader className="pb-3 border-b border-border/60 flex flex-row items-center justify-between">
+                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
                   <StickyNote className="h-3.5 w-3.5" />
                   Client Notes
                 </CardTitle>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={openEditModal}
+                  className="h-6 px-2 text-[11px] border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 flex items-center gap-1"
+                >
+                  <Pencil className="h-3 w-3" />
+                  Edit
+                </Button>
               </CardHeader>
               <CardContent className="p-4">
                 {lead.client_notes ? (
@@ -330,7 +416,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
             {/* Add Note Card */}
             <Card className="shadow-2xs">
               <CardHeader className="pb-3 border-b border-border/60">
-                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5" />
                   Log Note & Schedule Follow-Up
                 </CardTitle>
@@ -387,7 +473,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         {/* Activity Timeline: full-width below the grid so it has room to breathe instead of being squeezed into the right column */}
         <Card className="shadow-2xs">
           <CardHeader className="pb-3 border-b border-border/60">
-            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
               <History className="h-3.5 w-3.5" />
               Activity Timeline ({lead.notes.length})
             </CardTitle>
@@ -414,6 +500,133 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         defaultLeadId={lead.id}
         onBookingSuccess={() => loadLeadData()}
       />
+
+      <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
+        <DialogContent className="sm:max-w-[560px] w-[calc(100vw-2rem)] max-h-[92dvh] overflow-y-auto p-4 sm:p-6">
+          <DialogHeader>
+            <DialogTitle>Edit Lead Details</DialogTitle>
+            <DialogDescription>
+              Fix any mistake made while the lead was added — contact info, budget, preference or client notes.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveEdit} className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="editFirstName" className="text-xs">First Name</Label>
+                <Input
+                  id="editFirstName"
+                  className="h-10"
+                  value={editFirstName}
+                  onChange={(e) => setEditFirstName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="editLastName" className="text-xs">Last Name</Label>
+                <Input
+                  id="editLastName"
+                  className="h-10"
+                  value={editLastName}
+                  onChange={(e) => setEditLastName(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="editPhone" className="text-xs">Phone</Label>
+                <Input
+                  id="editPhone"
+                  className="h-10"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="editEmail" className="text-xs">Email</Label>
+                <Input
+                  id="editEmail"
+                  type="email"
+                  className="h-10"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="editBudgetMin" className="text-xs">Budget Min (₹)</Label>
+                <Input
+                  id="editBudgetMin"
+                  type="number"
+                  min="0"
+                  className="h-10"
+                  value={editBudgetMin}
+                  onChange={(e) => setEditBudgetMin(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="editBudgetMax" className="text-xs">Budget Max (₹)</Label>
+                <Input
+                  id="editBudgetMax"
+                  type="number"
+                  min="0"
+                  className="h-10"
+                  value={editBudgetMax}
+                  onChange={(e) => setEditBudgetMax(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Preferred Type</Label>
+                <Select value={editPreferredType} onValueChange={(val) => val && setEditPreferredType(val)}>
+                  <SelectTrigger size="lg" className="w-full bg-muted/30">
+                    <span className="truncate text-left">{editPreferredType}</span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {['1BHK', '2BHK', '3BHK', '4BHK', 'Penthouse', 'Villa', 'Plot', 'Resale'].map((t) => (
+                      <SelectItem key={t} value={t} className="text-xs">
+                        {t}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="editClientNotes" className="text-xs">Client Notes</Label>
+              <Textarea
+                id="editClientNotes"
+                value={editClientNotes}
+                onChange={(e) => setEditClientNotes(e.target.value)}
+                placeholder="Notes captured about this client while the lead was added..."
+                rows={3}
+                className="text-sm"
+              />
+            </div>
+
+            <DialogFooter className="pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsEditModalOpen(false)}
+                disabled={isSavingEdit}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isSavingEdit}>
+                {isSavingEdit ? 'Saving...' : 'Save Changes'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </DashboardShell>
   );
 }

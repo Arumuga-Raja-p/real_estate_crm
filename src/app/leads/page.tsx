@@ -44,7 +44,7 @@ function LeadsPageInner() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [stats, setStats] = useState<ClientStats | null>(null);
-  const [viewMode, setViewMode] = useState<'kanban' | 'table'>('kanban');
+  const [viewMode, setViewMode] = useState<'kanban' | 'table'>('table');
   const [scope, setScope] = useState<'mine' | 'all'>('all');
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<string>('All');
@@ -111,6 +111,14 @@ function LeadsPageInner() {
   };
 
   const handleStageChange = async (leadId: string, newStage: LeadStage) => {
+    // "Booked" isn't a plain status flip — it means a property unit was sold,
+    // so route through the booking flow instead of silently marking it done.
+    if (newStage === 'Booked') {
+      const lead = leads.find((l) => l.id === leadId);
+      if (lead) handleOpenBooking(lead);
+      return;
+    }
+
     const previousLeads = leads;
     setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, stage: newStage } : l)));
     try {
