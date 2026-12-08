@@ -101,7 +101,7 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
       <DialogContent className="sm:max-w-[720px] w-[calc(100vw-2rem)] max-h-[92dvh] overflow-y-auto sm:max-h-none sm:overflow-y-visible p-4 sm:p-6 bg-card text-card-foreground border-border">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <UserPlus className="h-5 w-5" />
             </div>
             <div>
@@ -174,7 +174,7 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="budgetMin" className="text-xs font-semibold text-foreground">
-                Min Budget ($)
+                Min Budget (₹)
               </Label>
               <Input
                 id="budgetMin"
@@ -186,7 +186,7 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="budgetMax" className="text-xs font-semibold text-foreground">
-                Max Budget ($)
+                Max Budget (₹)
               </Label>
               <Input
                 id="budgetMax"
@@ -296,7 +296,7 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
             <Button type="button" variant="outline" onClick={onClose} disabled={loading}>
               Cancel
             </Button>
-            <Button type="submit" disabled={loading} className="bg-indigo-600 hover:bg-indigo-700 text-white">
+            <Button type="submit" disabled={loading}>
               {loading ? 'Creating...' : 'Save Lead'}
             </Button>
           </DialogFooter>

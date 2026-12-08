@@ -7,15 +7,16 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
+        default:
+          "bg-gradient-to-b from-emerald-500 to-emerald-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_3px_0_0_#047857,0_6px_14px_-3px_rgba(16,185,129,0.35)] hover:-translate-y-0.5 hover:from-emerald-400 hover:to-emerald-600 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_0_0_#047857,0_10px_20px_-4px_rgba(16,185,129,0.45)] active:translate-y-[2px] active:shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_0_0_#047857]",
         outline:
-          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border-black/[0.06] dark:border-white/[0.08] bg-card text-foreground shadow-[0_3px_0_0_rgba(0,0,0,0.06),0_4px_10px_-2px_rgba(0,0,0,0.04)] dark:shadow-[0_3px_0_0_rgba(0,0,0,0.4),0_4px_10px_-2px_rgba(0,0,0,0.3)] hover:-translate-y-0.5 hover:bg-accent/60 hover:text-accent-foreground active:translate-y-[2px] active:shadow-[0_1px_0_0_rgba(0,0,0,0.06)] aria-expanded:bg-muted aria-expanded:text-foreground",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+          "bg-secondary text-secondary-foreground shadow-[0_2px_0_0_rgba(16,185,129,0.18)] hover:-translate-y-0.5 hover:bg-[color-mix(in_oklch,var(--secondary),var(--primary)_8%)] active:translate-y-[1px] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+          "hover:bg-accent/70 hover:text-accent-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+          "bg-destructive/10 text-destructive shadow-[0_2px_0_0_rgba(220,38,38,0.15)] hover:-translate-y-0.5 hover:bg-destructive/20 active:translate-y-[1px] focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

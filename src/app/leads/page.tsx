@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/common/DatePicker';
 import { Card, CardContent } from '@/components/ui/card';
 import { Count } from '@/components/dashboard/Count';
+import { KpiRowSkeleton, TableBlockSkeleton } from '@/components/common/MotionPrimitives';
 import {
   Select,
   SelectContent,
@@ -51,6 +52,7 @@ function LeadsPageInner() {
   const [sourceFilter, setSourceFilter] = useState<string>('All');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
 
   // Modals state
   const [isLeadModalOpen, setIsLeadModalOpen] = useState(false);
@@ -104,13 +106,21 @@ function LeadsPageInner() {
       setLeads(data);
       const clientStats = await crmService.getClientStats(filters);
       setStats(clientStats);
+      setIsLoading(false);
     });
   };
 
   const handleStageChange = async (leadId: string, newStage: LeadStage) => {
-    await crmService.updateLeadStage(leadId, newStage);
-    toast.success(`Lead stage updated to ${newStage}`);
-    loadLeads();
+    const previousLeads = leads;
+    setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, stage: newStage } : l)));
+    try {
+      await crmService.updateLeadStage(leadId, newStage);
+      toast.success(`Lead stage updated to ${newStage}`);
+      loadLeads();
+    } catch {
+      setLeads(previousLeads);
+      toast.error('Failed to update lead stage.');
+    }
   };
 
   const handleOpenBooking = (lead: Lead) => {
@@ -177,6 +187,13 @@ function LeadsPageInner() {
           {leadActions}
         </div>
 
+        {isLoading ? (
+          <>
+            <KpiRowSkeleton />
+            <TableBlockSkeleton />
+          </>
+        ) : (
+        <>
         {/* Stats Row */}
         {stats && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -188,7 +205,7 @@ function LeadsPageInner() {
             >
             <Card className="shadow-2xs rounded-[20px]">
               <CardContent className="p-3.5 flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 shrink-0">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/12 text-primary shrink-0">
                   <Users className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
@@ -208,7 +225,7 @@ function LeadsPageInner() {
             >
             <Card className="shadow-2xs rounded-[20px]">
               <CardContent className="p-3.5 flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 shrink-0">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-warning/15 text-warning shrink-0">
                   <Activity className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
@@ -228,7 +245,7 @@ function LeadsPageInner() {
             >
             <Card className="shadow-2xs rounded-[20px]">
               <CardContent className="p-3.5 flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 shrink-0">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-success/15 text-success shrink-0">
                   <CheckCircle2 className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
@@ -248,7 +265,7 @@ function LeadsPageInner() {
             >
             <Card className="shadow-2xs rounded-[20px]">
               <CardContent className="p-3.5 flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 shrink-0">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-info/12 text-info shrink-0">
                   <CalendarClock className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
@@ -388,6 +405,8 @@ function LeadsPageInner() {
             onStageChange={handleStageChange}
             onBookLead={handleOpenBooking}
           />
+        )}
+        </>
         )}
       </div>
 

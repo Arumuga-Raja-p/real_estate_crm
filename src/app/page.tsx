@@ -1,17 +1,20 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { startOfWeek, endOfWeek, subWeeks, format, isWithinInterval } from 'date-fns';
 import { DashboardMetrics, LEAD_STAGES, LeadStage } from '@/lib/types/crm';
+import { getStageColor } from '@/lib/stage-colors';
 import { crmService } from '@/lib/crm-service';
 import { DashboardShell } from '@/components/layout/DashboardShell';
+import { DashboardSkeleton } from '@/components/common/MotionPrimitives';
 import { BookingModal } from '@/components/bookings/BookingModal';
 import { LeadModal } from '@/components/leads/LeadModal';
 import { ConcurrencyTestModal } from '@/components/properties/ConcurrencyTestModal';
 import { StageBadge } from '@/components/leads/StageBadge';
 import { Count } from '@/components/dashboard/Count';
 import { LeadThroughputChart, ThroughputPoint } from '@/components/dashboard/LeadThroughputChart';
+import { Sparkline } from '@/components/dashboard/Sparkline';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -20,7 +23,7 @@ import {
   Users,
   Building2,
   Calendar,
-  DollarSign,
+  IndianRupee,
   Clock,
   Plus,
   ArrowUpRight,
@@ -30,19 +33,6 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import Link from 'next/link';
-
-const STAGE_CONFIG: Record<
-  LeadStage,
-  { stroke: string; bg: string; text: string; label: string }
-> = {
-  New: { stroke: '#3b82f6', bg: 'bg-blue-500', text: 'text-blue-500', label: 'New' },
-  Contacted: { stroke: '#6366f1', bg: 'bg-indigo-500', text: 'text-indigo-500', label: 'Contacted' },
-  'Site Visit': { stroke: '#8b5cf6', bg: 'bg-purple-500', text: 'text-purple-500', label: 'Site Visit' },
-  Interested: { stroke: '#f59e0b', bg: 'bg-amber-500', text: 'text-amber-500', label: 'Interested' },
-  Negotiation: { stroke: '#f97316', bg: 'bg-orange-500', text: 'text-orange-500', label: 'Negotiation' },
-  Booked: { stroke: '#10b981', bg: 'bg-emerald-500', text: 'text-emerald-500', label: 'Booked' },
-  Lost: { stroke: '#94a3b8', bg: 'bg-slate-400', text: 'text-slate-400', label: 'Lost' },
-};
 
 const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
@@ -91,10 +81,8 @@ export default function DashboardPage() {
 
   if (!metrics) {
     return (
-      <DashboardShell>
-        <div className="flex items-center justify-center h-64">
-          <p className="text-muted-foreground text-sm">Loading dashboard analytics...</p>
-        </div>
+      <DashboardShell title="Dashboard Overview">
+        <DashboardSkeleton />
       </DashboardShell>
     );
   }
@@ -137,7 +125,7 @@ export default function DashboardPage() {
       percentage,
       strokeDasharray,
       strokeDashoffset,
-      config: STAGE_CONFIG[stage],
+      config: getStageColor(stage),
     };
   }).filter((s) => s.count > 0);
 
@@ -171,18 +159,18 @@ export default function DashboardPage() {
           </div>
 
           {/* Action Buttons: Add Lead & Book Unit */}
-          <div className="flex items-center gap-2.5 shrink-0 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-3 shrink-0 flex-wrap sm:flex-nowrap">
             <Button
               variant="outline"
               onClick={() => setIsLeadModalOpen(true)}
-              className="h-10 rounded-full px-4 sm:px-5 text-sm font-medium flex-1 sm:flex-none items-center justify-center gap-2 shadow-2xs hover:bg-muted cursor-pointer transition-colors flex"
+              className="h-10 rounded-full px-4 sm:px-5 text-sm font-medium flex-1 sm:flex-none items-center justify-center gap-2 cursor-pointer flex"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               Add Lead
             </Button>
             <Button
               onClick={() => setIsBookingModalOpen(true)}
-              className="h-10 rounded-full px-4 sm:px-5 text-sm font-semibold bg-primary hover:bg-primary/90 text-primary-foreground flex-1 sm:flex-none items-center justify-center gap-2 shadow-xs cursor-pointer transition-colors flex"
+              className="h-10 rounded-full px-5 sm:px-6 text-sm font-semibold flex-1 sm:flex-none items-center justify-center gap-2 cursor-pointer flex"
             >
               <Sparkles className="h-4 w-4" />
               Book Unit
@@ -190,33 +178,69 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* 4 Signature shadcn Metric Cards */}
+        {/* Today's Focus Smart Onboarding Strip */}
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, ease: EXPO }}
+          className="rounded-2xl bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent ring-1 ring-emerald-500/20 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+            </span>
+            <span className="font-medium text-foreground">
+              Today&apos;s Focus:{' '}
+              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                {metrics.followUpsToday} follow-up{metrics.followUpsToday === 1 ? '' : 's'} due
+              </span>
+              {' · '}
+              <span className="text-muted-foreground">
+                {metrics.availableUnits} units ready for booking
+              </span>
+            </span>
+          </div>
+          <Link
+            href="/leads"
+            className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+          >
+            Open 7-Stage Pipeline <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        </motion.div>
+
+        {/* 4 Signature Elevated Metric Cards */}
         <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-          {/* Total Revenue */}
+          {/* Total Revenue — Signature Emerald Hero Card */}
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: EXPO, delay: 0.02 }}
-            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+            whileHover={{ y: -4, transition: { duration: 0.35, ease: EXPO } }}
           >
-          <Card className="shadow-xs border-border/60 rounded-[20px]">
+          <Card className="border-0 ring-0 bg-gradient-to-br from-emerald-500 to-emerald-700 text-white rounded-[20px] shadow-[0_12px_28px_-6px_rgba(16,185,129,0.42)]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-emerald-50/85">
                 Total Closed Revenue
               </CardTitle>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">
-                <DollarSign className="h-4 w-4 text-foreground" />
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 backdrop-blur-xs text-white">
+                <IndianRupee className="h-4 w-4" />
               </span>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-foreground">
-                <Count value={metrics.totalRevenue} format={(n) => `$${Math.round(n / 1000)}k`} duration={1.1} delay={0.15} />
+              <div className="flex items-end justify-between gap-2">
+                <div className="text-2xl font-bold text-white">
+                  <Count value={metrics.totalRevenue} format={(n) => `₹${Math.round(n).toLocaleString('en-IN')}`} duration={1.1} delay={0.15} />
+                </div>
+                {throughput.length > 1 && (
+                  <Sparkline data={throughput.map((w) => w.completed)} strokeColor="white" className="shrink-0 mb-0.5" />
+                )}
               </div>
-              <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-                <span className="text-emerald-600 font-semibold inline-flex items-center">
+              <p className="text-xs text-emerald-50/85 mt-1 flex items-center gap-1">
+                <span className="bg-white/20 text-white px-1.5 py-0.5 rounded-full font-semibold inline-flex items-center text-[11px]">
                   <TrendingUp className="h-3 w-3 mr-0.5" /> {conversionRate}%
                 </span>{' '}
-                overall pipeline conversion
+                pipeline conversion
               </p>
             </CardContent>
           </Card>
@@ -227,22 +251,27 @@ export default function DashboardPage() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: EXPO, delay: 0.1 }}
-            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+            whileHover={{ y: -4, transition: { duration: 0.35, ease: EXPO } }}
           >
-          <Card className="shadow-xs border-transparent bg-primary text-primary-foreground rounded-[20px]">
+          <Card className="rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Active Inquiries
               </CardTitle>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-foreground text-primary">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
                 <Users className="h-4 w-4" />
               </span>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-primary-foreground">
-                <Count value={metrics.activeLeads} format={(n) => `${Math.round(n)} Leads`} duration={1.1} delay={0.2} />
+              <div className="flex items-end justify-between gap-2">
+                <div className="text-2xl font-bold text-foreground">
+                  <Count value={metrics.activeLeads} format={(n) => `${Math.round(n)} Leads`} duration={1.1} delay={0.2} />
+                </div>
+                {throughput.length > 1 && (
+                  <Sparkline data={throughput.map((w) => w.opened)} strokeColor="var(--primary)" className="shrink-0 mb-0.5 text-primary" />
+                )}
               </div>
-              <p className="text-xs text-primary-foreground/65 mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 {metrics.totalLeads} total records in pipeline
               </p>
             </CardContent>
@@ -254,15 +283,15 @@ export default function DashboardPage() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: EXPO, delay: 0.18 }}
-            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+            whileHover={{ y: -4, transition: { duration: 0.35, ease: EXPO } }}
           >
-          <Card className="shadow-xs border-border/60 rounded-[20px]">
+          <Card className="rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Available Inventory
               </CardTitle>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">
-                <Building2 className="h-4 w-4 text-foreground" />
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                <Building2 className="h-4 w-4" />
               </span>
             </CardHeader>
             <CardContent>
@@ -281,22 +310,22 @@ export default function DashboardPage() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: EXPO, delay: 0.26 }}
-            whileHover={{ y: -3, transition: { duration: 0.35, ease: EXPO } }}
+            whileHover={{ y: -4, transition: { duration: 0.35, ease: EXPO } }}
           >
-          <Card className="shadow-xs border-transparent bg-primary text-primary-foreground rounded-[20px]">
+          <Card className="rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Follow-Ups Today
               </CardTitle>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-foreground text-primary">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
                 <Clock className="h-4 w-4" />
               </span>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-primary-foreground">
+              <div className="text-2xl font-bold text-foreground">
                 <Count value={metrics.followUpsToday} format={(n) => `${Math.round(n)} Due`} duration={1.1} delay={0.3} />
               </div>
-              <p className="text-xs text-primary-foreground/65 font-medium mt-1">
+              <p className="text-xs text-muted-foreground font-medium mt-1">
                 Requires sales representative action
               </p>
             </CardContent>
@@ -357,28 +386,43 @@ export default function DashboardPage() {
                           strokeWidth="10"
                           className="text-muted/30"
                         />
-                        {pieSlices.map((s) => (
-                          <circle
+                        {pieSlices.map((s, idx) => (
+                          <motion.circle
                             key={s.stage}
                             cx="50"
                             cy="50"
                             r={38}
                             fill="transparent"
-                            stroke={s.config.stroke}
+                            stroke={s.config.cssVar}
                             strokeWidth={selectedPipelineStage === s.stage ? 13 : 10}
                             strokeDasharray={s.strokeDasharray}
                             strokeDashoffset={s.strokeDashoffset}
+                            initial={{ opacity: 0, scale: 0.9 }}
+                            animate={{
+                              opacity: selectedPipelineStage === s.stage ? 1 : 0.85,
+                              scale: 1,
+                            }}
+                            transition={{ duration: 0.5, delay: 0.08 * idx, ease: EXPO }}
                             className="transition-all duration-300 cursor-pointer"
                             onClick={() => setSelectedPipelineStage(s.stage)}
                           />
                         ))}
                       </svg>
                       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                        <span className="text-xl font-bold tracking-tight text-foreground leading-none">
-                          <Count value={metrics.totalLeads} format={(n) => `${Math.round(n)}`} duration={1} delay={0.3} />
-                        </span>
-                        <span className="text-[9px] font-medium text-muted-foreground uppercase tracking-wider mt-0.5">
-                          Leads
+                        <AnimatePresence mode="wait">
+                          <motion.span
+                            key={selectedPipelineStage}
+                            initial={{ opacity: 0, y: 4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -4 }}
+                            transition={{ duration: 0.2 }}
+                            className="text-xl font-bold tracking-tight text-foreground leading-none"
+                          >
+                            {metrics.leadsByStage[selectedPipelineStage] ?? metrics.totalLeads}
+                          </motion.span>
+                        </AnimatePresence>
+                        <span className="text-[9px] font-medium text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mt-0.5">
+                          {selectedPipelineStage}
                         </span>
                       </div>
                     </div>
@@ -401,7 +445,7 @@ export default function DashboardPage() {
                             <div className="flex items-center gap-1.5 min-w-0">
                               <span
                                 className="h-2 w-2 rounded-full shrink-0"
-                                style={{ backgroundColor: s.config.stroke }}
+                                style={{ backgroundColor: s.config.cssVar }}
                               />
                               <span className="text-[11px] text-foreground truncate">{s.stage}</span>
                             </div>
@@ -470,10 +514,10 @@ export default function DashboardPage() {
 
                         <div className="text-right shrink-0">
                           <div className="text-xs font-bold text-foreground">
-                            +${b.unit?.price.toLocaleString() || '—'}
+                            +₹{b.unit?.price.toLocaleString('en-IN') || '—'}
                           </div>
                           <span className="text-[10px] text-emerald-600 font-medium">
-                            Token: ${b.booking_amount.toLocaleString()}
+                            Token: ₹{b.booking_amount.toLocaleString('en-IN')}
                           </span>
                         </div>
                       </div>

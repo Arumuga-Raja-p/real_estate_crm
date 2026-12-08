@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Count } from '@/components/dashboard/Count';
+import { EmptyState } from '@/components/common/EmptyState';
+import { KpiRowSkeleton, TableBlockSkeleton } from '@/components/common/MotionPrimitives';
 import {
   Table,
   TableBody,
@@ -23,7 +25,7 @@ import {
   Plus,
   Building,
   User,
-  DollarSign,
+  IndianRupee,
   ShieldCheck,
   Ban,
 } from 'lucide-react';
@@ -48,11 +50,13 @@ export default function BookingsPage() {
   const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
   const [cancelReason, setCancelReason] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const loadInitialBookings = async () => {
       const list = await crmService.getBookings();
       setBookings(list);
+      setIsLoading(false);
     };
     void loadInitialBookings();
   }, []);
@@ -106,6 +110,12 @@ export default function BookingsPage() {
       subtitle="Complete transaction audit log of units secured with token advances."
       actionButton={headerActions}
     >
+      {isLoading ? (
+        <div className="space-y-5 sm:space-y-6">
+          <KpiRowSkeleton count={3} />
+          <TableBlockSkeleton />
+        </div>
+      ) : (
       <div className="space-y-5 sm:space-y-6">
         {/* Metric Cards */}
         <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
@@ -120,7 +130,7 @@ export default function BookingsPage() {
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Total Closed Deals
               </CardTitle>
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <CheckCircle2 className="h-4 w-4 text-success" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
@@ -144,11 +154,11 @@ export default function BookingsPage() {
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Total Inventory Value
               </CardTitle>
-              <DollarSign className="h-4 w-4 text-muted-foreground" />
+              <IndianRupee className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
-                <Count value={totalClosedValue} format={(n) => `$${Math.round(n).toLocaleString()}`} duration={1.1} delay={0.2} />
+                <Count value={totalClosedValue} format={(n) => `₹${Math.round(n).toLocaleString('en-IN')}`} duration={1.1} delay={0.2} />
               </div>
               <p className="text-xs text-muted-foreground mt-1">
                 Aggregate property value reserved
@@ -168,11 +178,11 @@ export default function BookingsPage() {
               <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Secured Token Advances
               </CardTitle>
-              <DollarSign className="h-4 w-4 text-emerald-600" />
+              <IndianRupee className="h-4 w-4 text-success" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-emerald-600">
-                <Count value={totalTokensCollected} format={(n) => `$${Math.round(n).toLocaleString()}`} duration={1.1} delay={0.25} />
+              <div className="text-2xl font-bold text-success">
+                <Count value={totalTokensCollected} format={(n) => `₹${Math.round(n).toLocaleString('en-IN')}`} duration={1.1} delay={0.25} />
               </div>
               <p className="text-xs text-muted-foreground mt-1">
                 Total non-refundable booking tokens
@@ -185,14 +195,18 @@ export default function BookingsPage() {
         {/* Bookings Table */}
         <div className="rounded-lg border border-border bg-card shadow-2xs overflow-x-auto">
           {bookings.length === 0 ? (
-            <div className="p-8 sm:p-12 text-center space-y-3 min-w-[280px]">
-              <ShieldCheck className="h-10 w-10 text-muted-foreground/60 mx-auto" />
-              <p className="text-sm text-foreground font-semibold">
-                No units booked yet.
-              </p>
-              <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                Use the &quot;New Booking&quot; button or pick an available unit from the inventory tab.
-              </p>
+            <div className="min-w-[280px]">
+              <EmptyState
+                icon={ShieldCheck}
+                title="No units booked yet"
+                description='Use the "New Booking" button or pick an available unit from the inventory tab.'
+                action={
+                  <Button size="sm" onClick={() => setIsBookingModalOpen(true)} className="h-8 text-xs">
+                    <Plus className="h-3.5 w-3.5" />
+                    New Booking
+                  </Button>
+                }
+              />
             </div>
           ) : (
             <div className="min-w-[760px]">
@@ -258,11 +272,11 @@ export default function BookingsPage() {
                     </TableCell>
 
                     <TableCell className="text-xs font-semibold text-foreground">
-                      ${booking.unit?.price.toLocaleString() || '—'}
+                      ₹{booking.unit?.price.toLocaleString('en-IN') || '—'}
                     </TableCell>
 
-                    <TableCell className="text-xs font-bold text-emerald-700">
-                      ${booking.booking_amount.toLocaleString()}
+                    <TableCell className="text-xs font-bold text-success">
+                      ₹{booking.booking_amount.toLocaleString('en-IN')}
                     </TableCell>
 
                     <TableCell className="text-xs text-muted-foreground">
@@ -279,8 +293,8 @@ export default function BookingsPage() {
                         variant="outline"
                         className={`text-[10px] font-bold uppercase ${
                           booking.status === 'Cancelled'
-                            ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800'
-                            : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
+                            ? 'bg-destructive/10 text-destructive border-destructive/30'
+                            : 'bg-success/10 text-success border-success/30'
                         }`}
                       >
                         {booking.status}
@@ -296,7 +310,7 @@ export default function BookingsPage() {
                             setCancelReason('');
                             setCancelTarget(booking);
                           }}
-                          className="h-7 px-2.5 text-[11px] border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-1 ml-auto"
+                          className="h-7 px-2.5 text-[11px] border-destructive/30 text-destructive hover:bg-destructive/10 flex items-center gap-1 ml-auto"
                           title="Cancel this booking and release the unit"
                         >
                           <Ban className="h-3 w-3" />
@@ -314,6 +328,7 @@ export default function BookingsPage() {
           )}
         </div>
       </div>
+      )}
 
       {/* Cancel Booking Confirmation */}
       <Dialog
@@ -328,7 +343,7 @@ export default function BookingsPage() {
         <DialogContent className="sm:max-w-[460px] w-[calc(100vw-2rem)] p-4 sm:p-6 bg-card text-card-foreground border-border">
           <DialogHeader>
             <DialogTitle className="text-lg font-bold text-foreground flex items-center gap-2">
-              <Ban className="h-4 w-4 text-rose-600" />
+              <Ban className="h-4 w-4 text-destructive" />
               Cancel this booking?
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
@@ -380,7 +395,7 @@ export default function BookingsPage() {
               type="button"
               onClick={handleCancelBooking}
               disabled={isCancelling}
-              className="bg-rose-600 hover:bg-rose-700 text-white"
+              variant="destructive"
             >
               {isCancelling ? 'Cancelling...' : 'Yes, Cancel Booking'}
             </Button>

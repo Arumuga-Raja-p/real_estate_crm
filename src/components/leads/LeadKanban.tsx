@@ -2,10 +2,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Lead, LeadStage, LEAD_STAGES } from '@/lib/types/crm';
+import { getStageColor } from '@/lib/stage-colors';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Phone, Mail, DollarSign, User, ArrowRight, CheckCircle2, GripVertical, Lock } from 'lucide-react';
+import { Phone, Mail, IndianRupee, User, ArrowRight, CheckCircle2, GripVertical, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 
@@ -177,17 +178,7 @@ export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps
             {/* Stage Column Header */}
             <div className="flex items-center justify-between pb-3 mb-2 border-b border-border/60">
               <div className="flex items-center gap-2">
-                <span
-                  className={`h-2.5 w-2.5 rounded-full ${
-                    isBooked
-                      ? 'bg-emerald-500'
-                      : isLost
-                      ? 'bg-muted-foreground'
-                      : stage === 'Interested'
-                      ? 'bg-amber-500'
-                      : 'bg-primary'
-                  }`}
-                />
+                <span className={`h-2.5 w-2.5 rounded-full ${getStageColor(stage).dot}`} />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
                   {stage}
                 </h3>
@@ -234,8 +225,8 @@ export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps
                           ? 'Booked leads are view-only. Cancel the booking from the Bookings page to release the unit.'
                           : undefined
                       }
-                      className={`border-border/80 shadow-2xs hover:shadow-sm transition-all duration-150 bg-card group relative ${
-                        isBooked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+                      className={`border-border/80 shadow-card transition-all duration-200 bg-card group relative ${
+                        isBooked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing hover:shadow-card-hover hover:-translate-y-0.5'
                       } ${isDragging ? 'opacity-40 ring-2 ring-primary scale-[0.98]' : ''}`}
                     >
                       <CardContent className="p-3.5 space-y-2.5">
@@ -277,10 +268,10 @@ export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps
                             </div>
                           )}
                           <div className="flex items-center gap-1.5 text-foreground font-medium pt-1">
-                            <DollarSign className="h-3 w-3 shrink-0 text-emerald-600" />
+                            <IndianRupee className="h-3 w-3 shrink-0 text-success" />
                             <span>
-                              ${(lead.budget_min / 1000).toFixed(0)}k - $
-                              {(lead.budget_max / 1000).toFixed(0)}k
+                              ₹{lead.budget_min.toLocaleString('en-IN')} - ₹
+                              {lead.budget_max.toLocaleString('en-IN')}
                             </span>
                           </div>
                         </div>
@@ -310,9 +301,9 @@ export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps
                                 size="sm"
                                 variant="outline"
                                 onClick={() => onBookLead(lead)}
-                                className="h-7 text-[11px] px-2 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950"
+                                className="h-7 text-[11px] px-2 text-success border-success/30 hover:bg-success/10"
                               >
-                                <CheckCircle2 className="h-3 w-3 mr-1 text-emerald-600" />
+                                <CheckCircle2 className="h-3 w-3 mr-1 text-success" />
                                 Book
                               </Button>
                             )}

@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { Lead, LeadStage, LEAD_STAGES, LeadNote } from '@/lib/types/crm';
+import { getStageColor } from '@/lib/stage-colors';
 import { crmService } from '@/lib/crm-service';
+import { EmptyState } from '@/components/common/EmptyState';
 import {
   Table,
   TableBody,
@@ -21,7 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import Link from 'next/link';
-import { CheckCircle2, ChevronRight, ChevronLeft, User, StickyNote, Clock, CalendarClock } from 'lucide-react';
+import { CheckCircle2, ChevronRight, ChevronLeft, User, StickyNote, Clock, CalendarClock, Users } from 'lucide-react';
 
 interface LeadTableProps {
   leads: Lead[];
@@ -73,8 +75,12 @@ export function LeadTable({ leads, onStageChange, onBookLead }: LeadTableProps) 
 
   if (leads.length === 0) {
     return (
-      <div className="rounded-lg border border-border bg-card p-12 text-center">
-        <p className="text-sm text-muted-foreground">No leads found matching current filters.</p>
+      <div className="rounded-lg border border-border bg-card shadow-2xs">
+        <EmptyState
+          icon={Users}
+          title="No leads found"
+          description="No leads match the current filters. Try adjusting your search or filters."
+        />
       </div>
     );
   }
@@ -99,12 +105,17 @@ export function LeadTable({ leads, onStageChange, onBookLead }: LeadTableProps) 
           {pagedLeads.map((lead) => {
             const nextFollowUp = nextFollowUps[lead.id];
             const isOverdue = isOverdueDate(nextFollowUp?.follow_up_date);
+            const stageColor = getStageColor(lead.stage);
             return (
-            <TableRow key={lead.id} className="hover:bg-muted/60 transition-colors">
+            <TableRow
+              key={lead.id}
+              className="border-l-2 hover:bg-muted/60 transition-colors"
+              style={{ borderLeftColor: stageColor.cssVar }}
+            >
               <TableCell className="font-medium px-2.5">
                 <Link
                   href={`/leads/${lead.id}`}
-                  className="font-bold text-foreground hover:text-indigo-600 dark:hover:text-indigo-400 transition flex flex-col"
+                  className="font-bold text-foreground hover:text-primary transition flex flex-col"
                 >
                   <span className="truncate max-w-[130px]">
                     {lead.first_name} {lead.last_name}
@@ -176,7 +187,7 @@ export function LeadTable({ leads, onStageChange, onBookLead }: LeadTableProps) 
 
               <TableCell className="text-xs px-1.5">
                 {nextFollowUp ? (
-                  <div className={`flex items-center gap-1.5 whitespace-nowrap ${isOverdue ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-muted-foreground'}`}>
+                  <div className={`flex items-center gap-1.5 whitespace-nowrap ${isOverdue ? 'text-destructive font-semibold' : 'text-muted-foreground'}`}>
                     <CalendarClock className="h-3.5 w-3.5 shrink-0" />
                     <span>{formatRelativeDate(nextFollowUp.follow_up_date)}{isOverdue ? '!' : ''}</span>
                   </div>
@@ -192,7 +203,7 @@ export function LeadTable({ leads, onStageChange, onBookLead }: LeadTableProps) 
                       size="sm"
                       variant="outline"
                       onClick={() => onBookLead(lead)}
-                      className="h-6 w-6 p-0 border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950"
+                      className="h-6 w-6 p-0 border-success/30 bg-success/10 text-success hover:bg-success/20"
                       title="Book Unit"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />

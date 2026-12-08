@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { motion } from 'motion/react';
 import {
   Building2,
   Users,
@@ -73,7 +74,7 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
   return (
     <aside
       className={`
-        bg-background flex-col shrink-0 select-none border-r border-border/60
+        bg-sidebar flex-col shrink-0 select-none shadow-[4px_0_24px_-6px_rgba(16,24,40,0.06)] dark:shadow-[4px_0_24px_-6px_rgba(0,0,0,0.45)]
         w-64 xl:w-72 h-screen sticky top-0
         ${open
           ? 'flex fixed inset-y-0 left-0 z-50 w-[85vw] max-w-72 shadow-2xl animate-in slide-in-from-left duration-200'
@@ -83,7 +84,7 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
       {/* Workspace / Brand Header */}
       <div className="h-16 sm:h-20 flex items-center justify-between px-4 sm:px-5 shrink-0">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary text-primary-foreground font-bold shadow-xs">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground font-bold shadow-glow-primary-sm">
             <Building2 className="h-5 w-5" />
           </div>
           <div className="flex flex-col">
@@ -91,7 +92,7 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
               <span className="font-bold text-sm tracking-tight text-foreground">
                 EstateFlow
               </span>
-              <Badge variant="secondary" className="rounded-full text-[9px] font-semibold px-1.5 py-0 h-4 bg-muted text-foreground">
+              <Badge variant="secondary" className="rounded-full text-[9px] font-semibold px-1.5 py-0 h-4 bg-primary/15 text-primary">
                 CRM
               </Badge>
             </div>
@@ -118,7 +119,7 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
           <div className="px-3 mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             Platform
           </div>
-          <nav className="space-y-2">
+          <nav className="space-y-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
@@ -127,18 +128,25 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
                   key={item.href}
                   href={item.href}
                   onClick={onClose}
-                  className={`flex items-center justify-between px-4 py-3 text-sm font-medium rounded-full transition-colors ${
+                  className={`relative flex items-center justify-between px-4 py-3 text-sm font-medium rounded-full transition-colors ${
                     isActive
-                      ? 'bg-primary text-primary-foreground font-semibold shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                      ? 'text-primary-foreground font-semibold'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-accent/70'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
+                  {isActive && (
+                    <motion.span
+                      layoutId="activeNavPill"
+                      transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                      className="absolute inset-0 rounded-full bg-gradient-to-r from-primary to-primary/90 shadow-glow-primary-sm"
+                    />
+                  )}
+                  <div className="relative z-10 flex items-center gap-2.5">
                     <Icon className={`h-4 w-4 ${isActive ? 'text-primary-foreground' : 'text-muted-foreground'}`} />
                     <span>{item.label}</span>
                   </div>
                   {item.badge && (
-                    <span className={`text-[10px] font-normal ${isActive ? 'text-primary-foreground/70' : 'text-muted-foreground/80'}`}>
+                    <span className={`relative z-10 text-[10px] font-normal ${isActive ? 'text-primary-foreground/80' : 'text-muted-foreground/80'}`}>
                       {item.badge}
                     </span>
                   )}
@@ -177,7 +185,7 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
                     )}
                   </div>
                 )}
-                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-background" />
+                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-background" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-semibold text-foreground truncate transition-colors">

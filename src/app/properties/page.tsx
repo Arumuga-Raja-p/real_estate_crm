@@ -10,6 +10,8 @@ import { ConcurrencyTestModal } from '@/components/properties/ConcurrencyTestMod
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
+import { EmptyState } from '@/components/common/EmptyState';
+import { KpiRowSkeleton, CardGridSkeleton } from '@/components/common/MotionPrimitives';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -38,6 +40,7 @@ import {
   MapPin,
   Plus,
   Pencil,
+  Building2,
 } from 'lucide-react';
 
 function PropertiesContent() {
@@ -74,6 +77,7 @@ function PropertiesContent() {
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [selectedUnitForBooking, setSelectedUnitForBooking] = useState<PropertyUnit | null>(null);
   const [isConcurrencyModalOpen, setIsConcurrencyModalOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     if (searchParams.get('testConcurrency') === 'true') {
@@ -94,6 +98,7 @@ function PropertiesContent() {
     setProjects(pList);
     setBuildings(bList);
     setUnits(uList);
+    setIsLoading(false);
   }, [selectedProjectId, statusFilter, typeFilter]);
 
   useEffect(() => {
@@ -322,6 +327,17 @@ function PropertiesContent() {
     </Button>
   );
 
+  if (isLoading) {
+    return (
+      <DashboardShell title="Inventory & Units">
+        <div className="space-y-5 sm:space-y-6">
+          <KpiRowSkeleton count={3} />
+          <CardGridSkeleton count={8} />
+        </div>
+      </DashboardShell>
+    );
+  }
+
   return (
     <DashboardShell
       title="Inventory & Units"
@@ -376,7 +392,7 @@ function PropertiesContent() {
                       {proj.status}
                     </Badge>
                     {proj.property_type && (
-                      <Badge variant="outline" className="text-[10px] border-border bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300">
+                      <Badge variant="info" className="text-[10px]">
                         {proj.property_type}
                       </Badge>
                     )}
@@ -491,8 +507,12 @@ function PropertiesContent() {
         {/* Units Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
           {units.length === 0 ? (
-            <div className="col-span-full rounded-lg border border-border bg-card p-12 text-center text-muted-foreground text-sm">
-              No property units found matching current filter parameters.
+            <div className="col-span-full rounded-lg border border-border bg-card">
+              <EmptyState
+                icon={Building2}
+                title="No property units found"
+                description="No units match the current filter parameters. Try broadening your search."
+              />
             </div>
           ) : (
             units.map((unit) => {
@@ -529,7 +549,7 @@ function PropertiesContent() {
                         className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 ${
                           isBooked
                             ? 'bg-muted text-muted-foreground'
-                            : 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                            : 'border-success/30 bg-success/10 text-success'
                         }`}
                       >
                         {isBooked ? (
@@ -538,7 +558,7 @@ function PropertiesContent() {
                           </span>
                         ) : (
                           <span className="flex items-center gap-1">
-                            <CheckCircle className="h-3 w-3 text-emerald-600" /> Available
+                            <CheckCircle className="h-3 w-3 text-success" /> Available
                           </span>
                         )}
                       </Badge>
@@ -563,7 +583,7 @@ function PropertiesContent() {
                           Price
                         </span>
                         <span className="text-sm font-bold text-foreground">
-                          ${unit.price.toLocaleString()}
+                          ₹{unit.price.toLocaleString('en-IN')}
                         </span>
                       </div>
 
@@ -586,7 +606,7 @@ function PropertiesContent() {
                           <Button
                             size="sm"
                             onClick={() => handleBookUnit(unit)}
-                            className="h-7 px-2.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-2xs flex items-center gap-1"
+                            className="h-7 px-2.5 text-xs font-medium shadow-2xs flex items-center gap-1"
                           >
                             <Sparkles className="h-3 w-3" />
                             Book

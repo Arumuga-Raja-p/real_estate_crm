@@ -5,7 +5,8 @@ import { Lead, LeadNote, LeadStage, LEAD_STAGES, Profile, ActivityType, ACTIVITY
 import { crmService } from '@/lib/crm-service';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { StageBadge } from '@/components/leads/StageBadge';
-import { FollowUpStatusBadge } from '@/components/leads/FollowUpStatusBadge';
+import { PipelineProgress } from '@/components/leads/PipelineProgress';
+import { ActivityTimeline } from '@/components/leads/ActivityTimeline';
 import { BookingModal } from '@/components/bookings/BookingModal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,7 +23,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import {
   Phone,
   Mail,
-  DollarSign,
+  IndianRupee,
   Calendar,
   Clock,
   ArrowLeft,
@@ -31,28 +32,10 @@ import {
   Building,
   UserCheck,
   History,
-  RotateCcw,
-  X,
-  PhoneCall,
-  Users as UsersIcon,
-  MessageSquare,
   StickyNote,
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-
-const ACTIVITY_ICON: Record<string, typeof Phone> = {
-  Call: PhoneCall,
-  Meeting: UsersIcon,
-  Email: Mail,
-  WhatsApp: MessageSquare,
-  Other: Calendar,
-};
-
-function isOverdueDate(iso?: string | null): boolean {
-  if (!iso) return false;
-  return new Date(iso).getTime() < Date.now();
-}
 
 export default function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -81,9 +64,16 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
 
   const handleStageChange = async (newStage: LeadStage) => {
     if (!lead) return;
-    await crmService.updateLeadStage(lead.id, newStage);
-    toast.success(`Pipeline stage updated to ${newStage}`);
-    loadLeadData();
+    const previousStage = lead.stage;
+    setLead({ ...lead, stage: newStage });
+    try {
+      await crmService.updateLeadStage(lead.id, newStage);
+      toast.success(`Pipeline stage updated to ${newStage}`);
+      loadLeadData();
+    } catch {
+      setLead((prev) => (prev ? { ...prev, stage: previousStage } : prev));
+      toast.error('Failed to update pipeline stage.');
+    }
   };
 
   const handleAssignChange = async (repId: string) => {
@@ -156,8 +146,15 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   if (!lead) {
     return (
       <DashboardShell>
-        <div className="flex items-center justify-center h-64">
-          <p className="text-muted-foreground text-sm">Loading lead record...</p>
+        <div className="space-y-5 animate-pulse">
+          <div className="h-10 w-64 rounded-xl bg-muted/70" />
+          <div className="grid gap-4 grid-cols-1 lg:grid-cols-3">
+            <div className="lg:col-span-2 space-y-4">
+              <div className="h-40 rounded-[20px] bg-card shadow-card" />
+              <div className="h-56 rounded-[20px] bg-card shadow-card" />
+            </div>
+            <div className="h-72 rounded-[20px] bg-card shadow-card" />
+          </div>
         </div>
       </DashboardShell>
     );
@@ -174,7 +171,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         <Button
           size="sm"
           onClick={() => setIsBookingModalOpen(true)}
-          className="h-8 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-medium flex items-center gap-1.5 whitespace-nowrap"
+          className="h-8 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
         >
           <CheckCircle2 className="h-3.5 w-3.5" />
           Book Unit
@@ -191,23 +188,26 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     >
       <div className="space-y-5 sm:space-y-6">
         {/* Top Status Strip */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-4 rounded-lg bg-card border border-border shadow-2xs">
-          <div className="flex items-center gap-3 flex-wrap min-w-0">
-            <StageBadge stage={lead.stage} />
-            <span className="text-xs text-muted-foreground">
-              Interested in <strong className="text-foreground">{lead.preferred_type || 'Any Unit'}</strong>
-            </span>
-          </div>
+        <div className="flex flex-col gap-3 p-4 rounded-lg bg-card border border-border shadow-2xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-3 flex-wrap min-w-0">
+              <StageBadge stage={lead.stage} />
+              <span className="text-xs text-muted-foreground">
+                Interested in <strong className="text-foreground">{lead.preferred_type || 'Any Unit'}</strong>
+              </span>
+            </div>
 
-          <div className="text-xs text-muted-foreground truncate">
-            Lead ID: <code className="font-mono text-[11px] bg-muted px-1.5 py-0.5 rounded break-all">{lead.id}</code>
+            <div className="text-xs text-muted-foreground truncate">
+              Lead ID: <code className="font-mono text-[11px] bg-muted px-1.5 py-0.5 rounded break-all">{lead.id}</code>
+            </div>
           </div>
+          <PipelineProgress stage={lead.stage} />
         </div>
 
         {/* 2-Column Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
-          {/* Left Column: Lead Overview Card */}
-          <div className="space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 items-start">
+          {/* Left Column: Lead Overview Card (sticky so it stays in view while the right column scrolls) */}
+          <div className="space-y-6 lg:sticky lg:top-24">
             <Card className="shadow-2xs">
               <CardHeader className="pb-3 border-b border-border/60">
                 <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -228,9 +228,9 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                     </div>
                   )}
                   <div className="flex items-center gap-2 text-muted-foreground">
-                    <DollarSign className="h-3.5 w-3.5 text-emerald-600" />
+                    <IndianRupee className="h-3.5 w-3.5 text-success" />
                     <span>
-                      Budget: <strong>${lead.budget_min.toLocaleString()}</strong> – <strong>${lead.budget_max.toLocaleString()}</strong>
+                      Budget: <strong>₹{lead.budget_min.toLocaleString('en-IN')}</strong> – <strong>₹{lead.budget_max.toLocaleString('en-IN')}</strong>
                     </span>
                   </div>
                   <div className="flex items-center gap-2 text-muted-foreground">
@@ -381,145 +381,31 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                 </form>
               </CardContent>
             </Card>
-
-            {/* Timeline of Notes */}
-            <Card className="shadow-2xs">
-              <CardHeader className="pb-3 border-b border-border/60">
-                <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Activity Timeline ({lead.notes.length})
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-4">
-                {lead.notes.length === 0 ? (
-                  <p className="text-xs text-muted-foreground italic text-center py-6">
-                    No notes recorded yet. Add the first sales note above!
-                  </p>
-                ) : (
-                  <div className="relative pl-6 space-y-4 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-border">
-                    {lead.notes.map((note) => {
-                      const isStatusChange = note.activity_type === 'Status Change';
-                      const overdue = note.follow_up_status === 'Pending' && isOverdueDate(note.follow_up_date);
-                      const ActivityIcon = ACTIVITY_ICON[note.activity_type || 'Other'] || Calendar;
-                      const isRescheduling = reschedulingNoteId === note.id;
-
-                      if (isStatusChange) {
-                        return (
-                          <div key={note.id} className="relative">
-                            <div className="absolute -left-6 top-1.5 h-2.5 w-2.5 rounded-full border border-background bg-muted-foreground/50" />
-                            <div className="flex items-center gap-2 text-[11px] text-muted-foreground italic py-1">
-                              <History className="h-3.5 w-3.5 shrink-0" />
-                              <span>{note.note}</span>
-                              <span className="text-[10px] not-italic ml-auto whitespace-nowrap">
-                                {new Date(note.created_at).toLocaleDateString()}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      }
-
-                      return (
-                        <div key={note.id} className="relative">
-                          <div className={`absolute -left-6 top-1.5 h-2.5 w-2.5 rounded-full border border-background ${overdue ? 'bg-red-500' : 'bg-primary'}`} />
-
-                          <div className="bg-muted/30 p-3 rounded-lg border border-border/60 text-xs space-y-1.5">
-                            <div className="flex items-center justify-between text-muted-foreground">
-                              <span className="font-semibold text-foreground flex items-center gap-1.5">
-                                <ActivityIcon className="h-3.5 w-3.5 text-muted-foreground" />
-                                {note.author_profile?.full_name || 'Sales Representative'}
-                                <span className="font-normal text-muted-foreground/80">· {note.activity_type || 'Other'}</span>
-                              </span>
-                              <span className="text-[10px]">
-                                {new Date(note.created_at).toLocaleString([], {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </span>
-                            </div>
-
-                            <p className="text-foreground leading-relaxed">
-                              {note.note}
-                            </p>
-
-                            {note.follow_up_date && (
-                              <div className="pt-1 flex flex-wrap items-center gap-2">
-                                <div
-                                  className={`flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded w-fit border ${
-                                    overdue
-                                      ? 'text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800'
-                                      : 'text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800'
-                                  }`}
-                                >
-                                  <Calendar className="h-3 w-3" />
-                                  <span>
-                                    Follow-up: {new Date(note.follow_up_date).toLocaleDateString()}{overdue ? ' (overdue)' : ''}
-                                  </span>
-                                </div>
-                                {note.follow_up_status && <FollowUpStatusBadge status={note.follow_up_status} />}
-
-                                {note.follow_up_status === 'Pending' && !isRescheduling && (
-                                  <div className="flex items-center gap-1.5 ml-auto">
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="outline"
-                                      disabled={actionLoadingId === note.id}
-                                      onClick={() => handleCompleteFollowUp(note.id)}
-                                      className="h-6 text-[11px] px-2 border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300"
-                                    >
-                                      <CheckCircle2 className="h-3 w-3 mr-1" />
-                                      Complete
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="outline"
-                                      disabled={actionLoadingId === note.id}
-                                      onClick={() => handleStartReschedule(note.id, note.follow_up_date)}
-                                      className="h-6 text-[11px] px-2"
-                                    >
-                                      <RotateCcw className="h-3 w-3 mr-1" />
-                                      Reschedule
-                                    </Button>
-                                  </div>
-                                )}
-
-                                {isRescheduling && (
-                                  <div className="flex items-center gap-1.5 ml-auto">
-                                    <DatePicker value={rescheduleDate} onChange={setRescheduleDate} placeholder="New date" className="h-6 text-[11px]" />
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      disabled={actionLoadingId === note.id}
-                                      onClick={() => handleConfirmReschedule(note.id)}
-                                      className="h-6 text-[11px] px-2"
-                                    >
-                                      Confirm
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="ghost"
-                                      onClick={() => setReschedulingNoteId(null)}
-                                      className="h-6 w-6 p-0"
-                                    >
-                                      <X className="h-3 w-3" />
-                                    </Button>
-                                  </div>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
           </div>
         </div>
+
+        {/* Activity Timeline: full-width below the grid so it has room to breathe instead of being squeezed into the right column */}
+        <Card className="shadow-2xs">
+          <CardHeader className="pb-3 border-b border-border/60">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+              <History className="h-3.5 w-3.5" />
+              Activity Timeline ({lead.notes.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 sm:p-5">
+            <ActivityTimeline
+              notes={lead.notes}
+              reschedulingNoteId={reschedulingNoteId}
+              rescheduleDate={rescheduleDate}
+              actionLoadingId={actionLoadingId}
+              onRescheduleDateChange={setRescheduleDate}
+              onCompleteFollowUp={handleCompleteFollowUp}
+              onStartReschedule={handleStartReschedule}
+              onConfirmReschedule={handleConfirmReschedule}
+              onCancelReschedule={() => setReschedulingNoteId(null)}
+            />
+          </CardContent>
+        </Card>
       </div>
 
       <BookingModal

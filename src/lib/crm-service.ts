@@ -1362,7 +1362,7 @@ export const crmService = {
       id: 'note-book-' + Date.now(),
       lead_id: params.leadId,
       author_id: currentUser.id,
-      note: `Unit ${unit.unit_number} secured with initial token of $${params.bookingAmount.toLocaleString()}. Booking ID: ${bookingId}`,
+      note: `Unit ${unit.unit_number} secured with initial token of ₹${params.bookingAmount.toLocaleString('en-IN')}. Booking ID: ${bookingId}`,
       is_completed: true,
       created_at: new Date().toISOString(),
       author_profile: currentUser,

@@ -9,19 +9,19 @@ interface FollowUpStatusBadgeProps {
 
 const STATUS_CONFIG: Record<FollowUpStatus, { bg: string; text: string; border: string }> = {
   Pending: {
-    bg: 'bg-amber-50 dark:bg-amber-950/60',
-    text: 'text-amber-800 dark:text-amber-300',
-    border: 'border-amber-200 dark:border-amber-900',
+    bg: 'bg-warning/15',
+    text: 'text-warning',
+    border: 'border-warning/30',
   },
   Completed: {
-    bg: 'bg-emerald-50 dark:bg-emerald-950/60',
-    text: 'text-emerald-700 dark:text-emerald-300',
-    border: 'border-emerald-200 dark:border-emerald-900',
+    bg: 'bg-success/10',
+    text: 'text-success',
+    border: 'border-success/30',
   },
   Rescheduled: {
-    bg: 'bg-sky-50 dark:bg-sky-950/60',
-    text: 'text-sky-700 dark:text-sky-300',
-    border: 'border-sky-200 dark:border-sky-900',
+    bg: 'bg-info/10',
+    text: 'text-info',
+    border: 'border-info/30',
   },
   Cancelled: {
     bg: 'bg-muted',
