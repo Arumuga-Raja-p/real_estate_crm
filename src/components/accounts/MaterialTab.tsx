@@ -54,6 +54,8 @@ export function MaterialTab({ siteId, currentUserId }: MaterialTabProps) {
     try {
       const rows = await siteAccountsService.getMaterialPurchases(siteId);
       setPurchases(rows);
+    } catch {
+      toast.error('Failed to load material purchases.');
     } finally {
       setLoading(false);
     }
