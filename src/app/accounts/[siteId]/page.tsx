@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { LabourTypeManager } from '@/components/accounts/LabourTypeManager';
 import { SiteAssignmentManager } from '@/components/accounts/SiteAssignmentManager';
 import { AttendanceTab } from '@/components/accounts/AttendanceTab';
+import { MaterialTab } from '@/components/accounts/MaterialTab';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -138,10 +139,7 @@ export default function SiteDetailPage({ params }: { params: Promise<{ siteId: s
           </TabsContent>
 
           <TabsContent value="material">
-            {/* Filled in by Task 14 */}
-            <div className="p-8 text-center text-xs text-muted-foreground">
-              Material purchases coming soon.
-            </div>
+            {currentUser && <MaterialTab siteId={siteId} currentUserId={currentUser.id} />}
           </TabsContent>
 
           <TabsContent value="expenses">
