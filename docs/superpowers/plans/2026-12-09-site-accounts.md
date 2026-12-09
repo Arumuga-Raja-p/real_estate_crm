@@ -307,7 +307,7 @@ CREATE POLICY "Allow admin manage labour_types" ON public.labour_types
 CREATE POLICY "Allow read own assignments" ON public.site_assignments
   FOR SELECT TO authenticated USING (user_id = auth.uid() OR public.is_admin());
 CREATE POLICY "Allow admin manage assignments" ON public.site_assignments
-  FOR INSERT, UPDATE, DELETE TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+  FOR ALL TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
 
 -- labour_attendance / material_purchases / site_expenses: admin + sales_rep
 -- see/add everything; site_supervisor only within assigned sites; edits
