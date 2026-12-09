@@ -10,6 +10,7 @@ import { DashboardShell } from '@/components/layout/DashboardShell';
 import { EmptyState } from '@/components/common/EmptyState';
 import { LabourTypeManager } from '@/components/accounts/LabourTypeManager';
 import { SiteAssignmentManager } from '@/components/accounts/SiteAssignmentManager';
+import { AttendanceTab } from '@/components/accounts/AttendanceTab';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -133,10 +134,7 @@ export default function SiteDetailPage({ params }: { params: Promise<{ siteId: s
           </TabsList>
 
           <TabsContent value="attendance">
-            {/* Filled in by Task 13 */}
-            <div className="p-8 text-center text-xs text-muted-foreground">
-              Attendance tracking coming soon.
-            </div>
+            {currentUser && <AttendanceTab siteId={siteId} currentUserId={currentUser.id} />}
           </TabsContent>
 
           <TabsContent value="material">
