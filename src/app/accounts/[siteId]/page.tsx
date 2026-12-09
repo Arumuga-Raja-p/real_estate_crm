@@ -137,20 +137,28 @@ export default function SiteDetailPage({ params }: { params: Promise<{ siteId: s
           </TabsList>
 
           <TabsContent value="attendance">
-            {currentUser && <AttendanceTab siteId={siteId} currentUserId={currentUser.id} />}
+            {currentUser && (
+              <AttendanceTab siteId={siteId} currentUserId={currentUser.id} isAdmin={isAdmin} />
+            )}
           </TabsContent>
 
           <TabsContent value="material">
-            {currentUser && <MaterialTab siteId={siteId} currentUserId={currentUser.id} />}
+            {currentUser && (
+              <MaterialTab siteId={siteId} currentUserId={currentUser.id} isAdmin={isAdmin} />
+            )}
           </TabsContent>
 
           <TabsContent value="expenses">
-            {currentUser && <ExpensesTab siteId={siteId} currentUserId={currentUser.id} />}
+            {currentUser && (
+              <ExpensesTab siteId={siteId} currentUserId={currentUser.id} isAdmin={isAdmin} />
+            )}
           </TabsContent>
 
           {showPayments && (
             <TabsContent value="payments">
-              {currentUser && <PaymentsTab siteId={siteId} currentUserId={currentUser.id} />}
+              {currentUser && (
+                <PaymentsTab siteId={siteId} currentUserId={currentUser.id} isAdmin={isAdmin} />
+              )}
             </TabsContent>
           )}
         </Tabs>

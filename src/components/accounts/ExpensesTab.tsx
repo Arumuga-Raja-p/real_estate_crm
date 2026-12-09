@@ -17,12 +17,13 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { DatePicker } from '@/components/common/DatePicker';
-import { Plus } from 'lucide-react';
+import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface ExpensesTabProps {
   siteId: string;
   currentUserId: string;
+  isAdmin: boolean;
 }
 
 function todayIso(): string {
@@ -37,7 +38,7 @@ function formatCurrency(value: number): string {
   }).format(value);
 }
 
-export function ExpensesTab({ siteId, currentUserId }: ExpensesTabProps) {
+export function ExpensesTab({ siteId, currentUserId, isAdmin }: ExpensesTabProps) {
   const [expenses, setExpenses] = useState<SiteExpense[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -46,6 +47,9 @@ export function ExpensesTab({ siteId, currentUserId }: ExpensesTabProps) {
   const [expenseDate, setExpenseDate] = useState<string>(todayIso());
   const [particular, setParticular] = useState('');
   const [amount, setAmount] = useState('');
+
+  const [editingRow, setEditingRow] = useState<SiteExpense | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const loadExpenses = async () => {
     setLoading(true);
@@ -68,9 +72,23 @@ export function ExpensesTab({ siteId, currentUserId }: ExpensesTabProps) {
     setExpenseDate(todayIso());
     setParticular('');
     setAmount('');
+    setEditingRow(null);
   };
 
   const totalAmount = expenses.reduce((acc, row) => acc + row.amount, 0);
+
+  const openAddDialog = () => {
+    resetForm();
+    setDialogOpen(true);
+  };
+
+  const openEditDialog = (row: SiteExpense) => {
+    setEditingRow(row);
+    setExpenseDate(row.expense_date);
+    setParticular(row.particular);
+    setAmount(String(row.amount));
+    setDialogOpen(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,22 +105,46 @@ export function ExpensesTab({ siteId, currentUserId }: ExpensesTabProps) {
 
     setSubmitting(true);
     try {
-      await siteAccountsService.addSiteExpense({
-        site_id: siteId,
-        expense_date: expenseDate,
-        particular: particular.trim(),
-        amount: amountValue,
-        entered_by: currentUserId,
-        notes: null,
-      });
-      toast.success('Expense added.');
+      if (editingRow) {
+        await siteAccountsService.updateSiteExpense(editingRow.id, {
+          particular: particular.trim(),
+          amount: amountValue,
+        });
+        toast.success('Expense updated.');
+      } else {
+        await siteAccountsService.addSiteExpense({
+          site_id: siteId,
+          expense_date: expenseDate,
+          particular: particular.trim(),
+          amount: amountValue,
+          entered_by: currentUserId,
+          notes: null,
+        });
+        toast.success('Expense added.');
+      }
       resetForm();
       setDialogOpen(false);
       await loadExpenses();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to add expense.');
+      toast.error(
+        err instanceof Error ? err.message : editingRow ? 'Failed to update expense.' : 'Failed to add expense.'
+      );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (row: SiteExpense) => {
+    if (!confirm(`Delete the expense "${row.particular}"? This cannot be undone.`)) return;
+    setDeletingId(row.id);
+    try {
+      await siteAccountsService.deleteSiteExpense(row.id);
+      toast.success('Expense deleted.');
+      await loadExpenses();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete expense.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -119,7 +161,7 @@ export function ExpensesTab({ siteId, currentUserId }: ExpensesTabProps) {
           </CardTitle>
           <Button
             size="sm"
-            onClick={() => setDialogOpen(true)}
+            onClick={openAddDialog}
             className="h-8 text-xs font-medium flex items-center gap-1.5"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -137,6 +179,7 @@ export function ExpensesTab({ siteId, currentUserId }: ExpensesTabProps) {
                     <th className="py-2 pr-3 font-medium">Date</th>
                     <th className="py-2 pr-3 font-medium">Particular</th>
                     <th className="py-2 pr-3 font-medium text-right">Amount</th>
+                    <th className="py-2 pr-3 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -149,6 +192,31 @@ export function ExpensesTab({ siteId, currentUserId }: ExpensesTabProps) {
                       <td className="py-2 pr-3 text-right font-medium text-foreground">
                         {formatCurrency(row.amount)}
                       </td>
+                      <td className="py-2 pr-3 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openEditDialog(row)}
+                            className="h-7 w-7 p-0"
+                            aria-label="Edit expense"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          {isAdmin && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={deletingId === row.id}
+                              onClick={() => handleDelete(row)}
+                              className="h-7 w-7 p-0 text-red-600 hover:text-red-700"
+                              aria-label="Delete expense"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -160,6 +228,7 @@ export function ExpensesTab({ siteId, currentUserId }: ExpensesTabProps) {
                     <td className="py-2 pr-3 text-right font-semibold text-foreground">
                       {formatCurrency(totalAmount)}
                     </td>
+                    <td className="py-2 pr-3" />
                   </tr>
                 </tfoot>
               </table>
@@ -168,22 +237,36 @@ export function ExpensesTab({ siteId, currentUserId }: ExpensesTabProps) {
         </CardContent>
       </Card>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          setDialogOpen(open);
+          if (!open) resetForm();
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add Site Expense</DialogTitle>
+            <DialogTitle>{editingRow ? 'Edit Site Expense' : 'Add Site Expense'}</DialogTitle>
             <DialogDescription>
-              Record a miscellaneous expense for this site.
+              {editingRow
+                ? 'Update this site expense record.'
+                : 'Record a miscellaneous expense for this site.'}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">Expense Date</Label>
-              <DatePicker
-                value={expenseDate}
-                onChange={(value) => setExpenseDate(value || todayIso())}
-                aria-label="Expense date"
-              />
+              {editingRow ? (
+                <p className="text-xs text-muted-foreground px-2.5 h-9 flex items-center rounded-md border border-input bg-muted/30">
+                  {format(new Date(expenseDate), 'dd MMM yyyy')} (not editable)
+                </p>
+              ) : (
+                <DatePicker
+                  value={expenseDate}
+                  onChange={(value) => setExpenseDate(value || todayIso())}
+                  aria-label="Expense date"
+                />
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="expenseParticular" className="text-xs font-semibold">Particular *</Label>
@@ -210,7 +293,7 @@ export function ExpensesTab({ siteId, currentUserId }: ExpensesTabProps) {
             </div>
             <DialogFooter>
               <Button type="submit" disabled={submitting} className="text-xs font-semibold">
-                {submitting ? 'Adding...' : 'Add Expense'}
+                {submitting ? (editingRow ? 'Saving...' : 'Adding...') : editingRow ? 'Save Changes' : 'Add Expense'}
               </Button>
             </DialogFooter>
           </form>

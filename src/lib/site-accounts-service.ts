@@ -229,6 +229,14 @@ export const siteAccountsService = {
     if (error) throw error;
   },
 
+  async deleteMaterialPurchase(id: string): Promise<void> {
+    const { error } = await requireClient()
+      .from('material_purchases')
+      .delete()
+      .eq('id', id);
+    if (error) throw error;
+  },
+
   async getSiteExpenses(siteId: string): Promise<SiteExpense[]> {
     const { data, error } = await requireClient()
       .from('site_expenses')
@@ -262,6 +270,14 @@ export const siteAccountsService = {
     if (error) throw error;
   },
 
+  async deleteSiteExpense(id: string): Promise<void> {
+    const { error } = await requireClient()
+      .from('site_expenses')
+      .delete()
+      .eq('id', id);
+    if (error) throw error;
+  },
+
   async getClientPayments(siteId: string): Promise<ClientPayment[]> {
     const { data, error } = await requireClient()
       .from('client_payments')
@@ -282,6 +298,33 @@ export const siteAccountsService = {
       .single();
     if (error) throw error;
     return data as ClientPayment;
+  },
+
+  async updateClientPayment(
+    id: string,
+    patch: Partial<Pick<ClientPayment, 'particular' | 'amount' | 'payment_date'>>
+  ): Promise<void> {
+    const { error } = await requireClient()
+      .from('client_payments')
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq('id', id);
+    if (error) throw error;
+  },
+
+  async deleteClientPayment(id: string): Promise<void> {
+    const { error } = await requireClient()
+      .from('client_payments')
+      .delete()
+      .eq('id', id);
+    if (error) throw error;
+  },
+
+  async deleteAttendance(id: string): Promise<void> {
+    const { error } = await requireClient()
+      .from('labour_attendance')
+      .delete()
+      .eq('id', id);
+    if (error) throw error;
   },
 
   async getSiteTotals(siteId: string): Promise<SiteTotals> {

@@ -17,12 +17,13 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { DatePicker } from '@/components/common/DatePicker';
-import { Plus } from 'lucide-react';
+import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface MaterialTabProps {
   siteId: string;
   currentUserId: string;
+  isAdmin: boolean;
 }
 
 function todayIso(): string {
@@ -37,7 +38,7 @@ function formatCurrency(value: number): string {
   }).format(value);
 }
 
-export function MaterialTab({ siteId, currentUserId }: MaterialTabProps) {
+export function MaterialTab({ siteId, currentUserId, isAdmin }: MaterialTabProps) {
   const [purchases, setPurchases] = useState<MaterialPurchase[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -48,6 +49,11 @@ export function MaterialTab({ siteId, currentUserId }: MaterialTabProps) {
   const [quantity, setQuantity] = useState('');
   const [supplier, setSupplier] = useState('');
   const [amount, setAmount] = useState('');
+
+  // Edit dialog state: when set, the dialog form above operates in edit
+  // mode and submits via updateMaterialPurchase instead of addMaterialPurchase.
+  const [editingRow, setEditingRow] = useState<MaterialPurchase | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const loadPurchases = async () => {
     setLoading(true);
@@ -72,9 +78,25 @@ export function MaterialTab({ siteId, currentUserId }: MaterialTabProps) {
     setQuantity('');
     setSupplier('');
     setAmount('');
+    setEditingRow(null);
   };
 
   const totalAmount = purchases.reduce((acc, row) => acc + row.amount, 0);
+
+  const openAddDialog = () => {
+    resetForm();
+    setDialogOpen(true);
+  };
+
+  const openEditDialog = (row: MaterialPurchase) => {
+    setEditingRow(row);
+    setPurchaseDate(row.purchase_date);
+    setItem(row.item);
+    setQuantity(row.quantity || '');
+    setSupplier(row.supplier || '');
+    setAmount(String(row.amount));
+    setDialogOpen(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,24 +113,50 @@ export function MaterialTab({ siteId, currentUserId }: MaterialTabProps) {
 
     setSubmitting(true);
     try {
-      await siteAccountsService.addMaterialPurchase({
-        site_id: siteId,
-        purchase_date: purchaseDate,
-        item: item.trim(),
-        quantity: quantity.trim() || null,
-        supplier: supplier.trim() || null,
-        amount: amountValue,
-        entered_by: currentUserId,
-        notes: null,
-      });
-      toast.success('Purchase added.');
+      if (editingRow) {
+        await siteAccountsService.updateMaterialPurchase(editingRow.id, {
+          item: item.trim(),
+          quantity: quantity.trim() || null,
+          supplier: supplier.trim() || null,
+          amount: amountValue,
+        });
+        toast.success('Purchase updated.');
+      } else {
+        await siteAccountsService.addMaterialPurchase({
+          site_id: siteId,
+          purchase_date: purchaseDate,
+          item: item.trim(),
+          quantity: quantity.trim() || null,
+          supplier: supplier.trim() || null,
+          amount: amountValue,
+          entered_by: currentUserId,
+          notes: null,
+        });
+        toast.success('Purchase added.');
+      }
       resetForm();
       setDialogOpen(false);
       await loadPurchases();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to add purchase.');
+      toast.error(
+        err instanceof Error ? err.message : editingRow ? 'Failed to update purchase.' : 'Failed to add purchase.'
+      );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (row: MaterialPurchase) => {
+    if (!confirm(`Delete the purchase "${row.item}"? This cannot be undone.`)) return;
+    setDeletingId(row.id);
+    try {
+      await siteAccountsService.deleteMaterialPurchase(row.id);
+      toast.success('Purchase deleted.');
+      await loadPurchases();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete purchase.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -125,7 +173,7 @@ export function MaterialTab({ siteId, currentUserId }: MaterialTabProps) {
           </CardTitle>
           <Button
             size="sm"
-            onClick={() => setDialogOpen(true)}
+            onClick={openAddDialog}
             className="h-8 text-xs font-medium flex items-center gap-1.5"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -145,6 +193,7 @@ export function MaterialTab({ siteId, currentUserId }: MaterialTabProps) {
                     <th className="py-2 pr-3 font-medium">Quantity</th>
                     <th className="py-2 pr-3 font-medium">Supplier</th>
                     <th className="py-2 pr-3 font-medium text-right">Amount</th>
+                    <th className="py-2 pr-3 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -159,6 +208,31 @@ export function MaterialTab({ siteId, currentUserId }: MaterialTabProps) {
                       <td className="py-2 pr-3 text-right font-medium text-foreground">
                         {formatCurrency(row.amount)}
                       </td>
+                      <td className="py-2 pr-3 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openEditDialog(row)}
+                            className="h-7 w-7 p-0"
+                            aria-label="Edit purchase"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          {isAdmin && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={deletingId === row.id}
+                              onClick={() => handleDelete(row)}
+                              className="h-7 w-7 p-0 text-red-600 hover:text-red-700"
+                              aria-label="Delete purchase"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -170,6 +244,7 @@ export function MaterialTab({ siteId, currentUserId }: MaterialTabProps) {
                     <td className="py-2 pr-3 text-right font-semibold text-foreground">
                       {formatCurrency(totalAmount)}
                     </td>
+                    <td className="py-2 pr-3" />
                   </tr>
                 </tfoot>
               </table>
@@ -178,22 +253,36 @@ export function MaterialTab({ siteId, currentUserId }: MaterialTabProps) {
         </CardContent>
       </Card>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          setDialogOpen(open);
+          if (!open) resetForm();
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add Material Purchase</DialogTitle>
+            <DialogTitle>{editingRow ? 'Edit Material Purchase' : 'Add Material Purchase'}</DialogTitle>
             <DialogDescription>
-              Record a material purchase for this site.
+              {editingRow
+                ? 'Update this material purchase record.'
+                : 'Record a material purchase for this site.'}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold">Purchase Date</Label>
-              <DatePicker
-                value={purchaseDate}
-                onChange={(value) => setPurchaseDate(value || todayIso())}
-                aria-label="Purchase date"
-              />
+              {editingRow ? (
+                <p className="text-xs text-muted-foreground px-2.5 h-9 flex items-center rounded-md border border-input bg-muted/30">
+                  {format(new Date(purchaseDate), 'dd MMM yyyy')} (not editable)
+                </p>
+              ) : (
+                <DatePicker
+                  value={purchaseDate}
+                  onChange={(value) => setPurchaseDate(value || todayIso())}
+                  aria-label="Purchase date"
+                />
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="materialItem" className="text-xs font-semibold">Item *</Label>
@@ -238,7 +327,7 @@ export function MaterialTab({ siteId, currentUserId }: MaterialTabProps) {
             </div>
             <DialogFooter>
               <Button type="submit" disabled={submitting} className="text-xs font-semibold">
-                {submitting ? 'Adding...' : 'Add Purchase'}
+                {submitting ? (editingRow ? 'Saving...' : 'Adding...') : editingRow ? 'Save Changes' : 'Add Purchase'}
               </Button>
             </DialogFooter>
           </form>

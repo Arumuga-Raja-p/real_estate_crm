@@ -17,12 +17,13 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { DatePicker } from '@/components/common/DatePicker';
-import { Plus } from 'lucide-react';
+import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface PaymentsTabProps {
   siteId: string;
   currentUserId: string;
+  isAdmin: boolean;
 }
 
 function todayIso(): string {
@@ -37,7 +38,7 @@ function formatCurrency(value: number): string {
   }).format(value);
 }
 
-export function PaymentsTab({ siteId, currentUserId }: PaymentsTabProps) {
+export function PaymentsTab({ siteId, currentUserId, isAdmin }: PaymentsTabProps) {
   const [payments, setPayments] = useState<ClientPayment[]>([]);
   const [totals, setTotals] = useState<SiteTotals | null>(null);
   const [loading, setLoading] = useState(true);
@@ -47,6 +48,9 @@ export function PaymentsTab({ siteId, currentUserId }: PaymentsTabProps) {
   const [paymentDate, setPaymentDate] = useState<string>(todayIso());
   const [particular, setParticular] = useState('');
   const [amount, setAmount] = useState('');
+
+  const [editingRow, setEditingRow] = useState<ClientPayment | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -73,6 +77,20 @@ export function PaymentsTab({ siteId, currentUserId }: PaymentsTabProps) {
     setPaymentDate(todayIso());
     setParticular('');
     setAmount('');
+    setEditingRow(null);
+  };
+
+  const openAddDialog = () => {
+    resetForm();
+    setDialogOpen(true);
+  };
+
+  const openEditDialog = (row: ClientPayment) => {
+    setEditingRow(row);
+    setPaymentDate(row.payment_date);
+    setParticular(row.particular || '');
+    setAmount(String(row.amount));
+    setDialogOpen(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -86,22 +104,47 @@ export function PaymentsTab({ siteId, currentUserId }: PaymentsTabProps) {
 
     setSubmitting(true);
     try {
-      await siteAccountsService.addClientPayment({
-        site_id: siteId,
-        payment_date: paymentDate,
-        particular: particular.trim() || null,
-        amount: amountValue,
-        entered_by: currentUserId,
-        notes: null,
-      });
-      toast.success('Payment added.');
+      if (editingRow) {
+        await siteAccountsService.updateClientPayment(editingRow.id, {
+          particular: particular.trim() || null,
+          amount: amountValue,
+          payment_date: paymentDate,
+        });
+        toast.success('Payment updated.');
+      } else {
+        await siteAccountsService.addClientPayment({
+          site_id: siteId,
+          payment_date: paymentDate,
+          particular: particular.trim() || null,
+          amount: amountValue,
+          entered_by: currentUserId,
+          notes: null,
+        });
+        toast.success('Payment added.');
+      }
       resetForm();
       setDialogOpen(false);
       await loadData();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to add payment.');
+      toast.error(
+        err instanceof Error ? err.message : editingRow ? 'Failed to update payment.' : 'Failed to add payment.'
+      );
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (row: ClientPayment) => {
+    if (!confirm(`Delete the payment "${row.particular || formatCurrency(row.amount)}"? This cannot be undone.`)) return;
+    setDeletingId(row.id);
+    try {
+      await siteAccountsService.deleteClientPayment(row.id);
+      toast.success('Payment deleted.');
+      await loadData();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete payment.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -161,7 +204,7 @@ export function PaymentsTab({ siteId, currentUserId }: PaymentsTabProps) {
           </CardTitle>
           <Button
             size="sm"
-            onClick={() => setDialogOpen(true)}
+            onClick={openAddDialog}
             className="h-8 text-xs font-medium flex items-center gap-1.5"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -179,6 +222,7 @@ export function PaymentsTab({ siteId, currentUserId }: PaymentsTabProps) {
                     <th className="py-2 pr-3 font-medium">Date</th>
                     <th className="py-2 pr-3 font-medium">Particular</th>
                     <th className="py-2 pr-3 font-medium text-right">Amount</th>
+                    <th className="py-2 pr-3 font-medium text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -191,6 +235,31 @@ export function PaymentsTab({ siteId, currentUserId }: PaymentsTabProps) {
                       <td className="py-2 pr-3 text-right font-medium text-foreground">
                         {formatCurrency(row.amount)}
                       </td>
+                      <td className="py-2 pr-3 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openEditDialog(row)}
+                            className="h-7 w-7 p-0"
+                            aria-label="Edit payment"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          {isAdmin && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={deletingId === row.id}
+                              onClick={() => handleDelete(row)}
+                              className="h-7 w-7 p-0 text-red-600 hover:text-red-700"
+                              aria-label="Delete payment"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -202,6 +271,7 @@ export function PaymentsTab({ siteId, currentUserId }: PaymentsTabProps) {
                     <td className="py-2 pr-3 text-right font-semibold text-foreground">
                       {formatCurrency(totals?.totalReceived ?? 0)}
                     </td>
+                    <td className="py-2 pr-3" />
                   </tr>
                 </tfoot>
               </table>
@@ -210,12 +280,20 @@ export function PaymentsTab({ siteId, currentUserId }: PaymentsTabProps) {
         </CardContent>
       </Card>
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          setDialogOpen(open);
+          if (!open) resetForm();
+        }}
+      >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add Client Payment</DialogTitle>
+            <DialogTitle>{editingRow ? 'Edit Client Payment' : 'Add Client Payment'}</DialogTitle>
             <DialogDescription>
-              Record a payment received from the client for this site.
+              {editingRow
+                ? 'Update this client payment record.'
+                : 'Record a payment received from the client for this site.'}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -251,7 +329,7 @@ export function PaymentsTab({ siteId, currentUserId }: PaymentsTabProps) {
             </div>
             <DialogFooter>
               <Button type="submit" disabled={submitting} className="text-xs font-semibold">
-                {submitting ? 'Adding...' : 'Add Payment'}
+                {submitting ? (editingRow ? 'Saving...' : 'Adding...') : editingRow ? 'Save Changes' : 'Add Payment'}
               </Button>
             </DialogFooter>
           </form>

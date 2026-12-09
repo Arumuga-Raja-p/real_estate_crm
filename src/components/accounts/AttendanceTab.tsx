@@ -10,12 +10,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from '@/components/common/DatePicker';
-import { Save } from 'lucide-react';
+import { Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface AttendanceTabProps {
   siteId: string;
   currentUserId: string;
+  isAdmin: boolean;
 }
 
 const RECENT_DAYS_LIMIT = 14;
@@ -32,11 +33,12 @@ function formatCurrency(value: number): string {
   }).format(value);
 }
 
-export function AttendanceTab({ siteId, currentUserId }: AttendanceTabProps) {
+export function AttendanceTab({ siteId, currentUserId, isAdmin }: AttendanceTabProps) {
   const [labourTypes, setLabourTypes] = useState<LabourType[]>([]);
   const [attendance, setAttendance] = useState<LabourAttendance[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [deletingDate, setDeletingDate] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(todayIso());
 
   // Draft values for the day being edited, keyed by labour_type_id. `savedValues`
@@ -158,6 +160,28 @@ export function AttendanceTab({ siteId, currentUserId }: AttendanceTabProps) {
       .filter((row) => row.work_date === workDate)
       .reduce((acc, row) => acc + row.amount, 0);
 
+  const handleDeleteDay = async (workDate: string) => {
+    if (
+      !confirm(
+        `Delete all attendance entries for ${format(new Date(workDate), 'dd MMM yyyy')}? This cannot be undone.`
+      )
+    )
+      return;
+    setDeletingDate(workDate);
+    try {
+      const rowsForDate = attendance.filter((row) => row.work_date === workDate);
+      for (const row of rowsForDate) {
+        await siteAccountsService.deleteAttendance(row.id);
+      }
+      toast.success('Attendance entries deleted.');
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete attendance.');
+    } finally {
+      setDeletingDate(null);
+    }
+  };
+
   if (loading) {
     return <p className="p-6 text-xs text-muted-foreground">Loading attendance...</p>;
   }
@@ -255,6 +279,7 @@ export function AttendanceTab({ siteId, currentUserId }: AttendanceTabProps) {
                       </th>
                     ))}
                     <th className="py-2 pr-3 font-medium text-right">Total</th>
+                    {isAdmin && <th className="py-2 pr-3 font-medium text-right">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -276,6 +301,20 @@ export function AttendanceTab({ siteId, currentUserId }: AttendanceTabProps) {
                       <td className="py-2 pr-3 text-right font-medium text-foreground">
                         {formatCurrency(dayTotal(workDate))}
                       </td>
+                      {isAdmin && (
+                        <td className="py-2 pr-3 text-right">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={deletingDate === workDate}
+                            onClick={() => handleDeleteDay(workDate)}
+                            className="h-7 w-7 p-0 text-red-600 hover:text-red-700"
+                            aria-label="Delete this day's attendance"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
