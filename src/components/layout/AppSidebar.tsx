@@ -17,6 +17,7 @@ import {
   X,
   CalendarDays,
   BarChart3,
+  Wallet,
 } from 'lucide-react';
 import { crmService } from '@/lib/crm-service';
 import { Profile } from '@/lib/types/crm';
@@ -63,6 +64,7 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
     { href: '/calendar', label: 'Calendar', icon: CalendarDays },
     { href: '/properties', label: 'Inventory & Units', icon: Building2 },
     { href: '/bookings', label: 'Bookings Log', icon: CheckCircle2 },
+    { href: '/accounts', label: 'Site Accounts', icon: Wallet },
     ...(currentUser?.role === 'admin'
       ? [
           { href: '/reports', label: 'Reports', icon: BarChart3 },
