@@ -1,5 +1,5 @@
 import { createClient } from './supabase/client';
-import { calcAttendanceAmount } from './site-accounts-calc';
+import { calcAttendanceAmount, calcSiteTotals } from './site-accounts-calc';
 import {
   ConstructionSite,
   SiteAssignment,
@@ -7,6 +7,8 @@ import {
   LabourAttendance,
   MaterialPurchase,
   SiteExpense,
+  ClientPayment,
+  SiteTotals,
   SiteStatus,
 } from './types/site-accounts';
 
@@ -232,5 +234,48 @@ export const siteAccountsService = {
       .update({ ...patch, updated_at: new Date().toISOString() })
       .eq('id', id);
     if (error) throw error;
+  },
+
+  async getClientPayments(siteId: string): Promise<ClientPayment[]> {
+    const { data, error } = await requireClient()
+      .from('client_payments')
+      .select('*')
+      .eq('site_id', siteId)
+      .order('payment_date', { ascending: false });
+    if (error) throw error;
+    return data as ClientPayment[];
+  },
+
+  async addClientPayment(
+    input: Omit<ClientPayment, 'id' | 'created_at' | 'updated_at'>
+  ): Promise<ClientPayment> {
+    const { data, error } = await requireClient()
+      .from('client_payments')
+      .insert(input)
+      .select()
+      .single();
+    if (error) throw error;
+    return data as ClientPayment;
+  },
+
+  async getSiteTotals(siteId: string): Promise<SiteTotals> {
+    const client = requireClient();
+    const [labourRes, materialRes, expensesRes, paymentsRes] = await Promise.all([
+      client.from('labour_attendance').select('amount').eq('site_id', siteId),
+      client.from('material_purchases').select('amount').eq('site_id', siteId),
+      client.from('site_expenses').select('amount').eq('site_id', siteId),
+      client.from('client_payments').select('amount').eq('site_id', siteId),
+    ]);
+    if (labourRes.error) throw labourRes.error;
+    if (materialRes.error) throw materialRes.error;
+    if (expensesRes.error) throw expensesRes.error;
+    if (paymentsRes.error) throw paymentsRes.error;
+
+    const labour = (labourRes.data as { amount: number }[]).map((row) => row.amount);
+    const material = (materialRes.data as { amount: number }[]).map((row) => row.amount);
+    const expenses = (expensesRes.data as { amount: number }[]).map((row) => row.amount);
+    const payments = (paymentsRes.data as { amount: number }[]).map((row) => row.amount);
+
+    return calcSiteTotals({ labour, material, expenses, payments });
   },
 };
