@@ -5,6 +5,7 @@ import {
   SiteAssignment,
   LabourType,
   LabourAttendance,
+  MaterialPurchase,
   SiteStatus,
 } from './types/site-accounts';
 
@@ -164,5 +165,38 @@ export const siteAccountsService = {
       .single();
     if (error) throw error;
     return data as LabourAttendance;
+  },
+
+  async getMaterialPurchases(siteId: string): Promise<MaterialPurchase[]> {
+    const { data, error } = await requireClient()
+      .from('material_purchases')
+      .select('*')
+      .eq('site_id', siteId)
+      .order('purchase_date', { ascending: false });
+    if (error) throw error;
+    return data as MaterialPurchase[];
+  },
+
+  async addMaterialPurchase(
+    input: Omit<MaterialPurchase, 'id' | 'created_at' | 'updated_at'>
+  ): Promise<MaterialPurchase> {
+    const { data, error } = await requireClient()
+      .from('material_purchases')
+      .insert(input)
+      .select()
+      .single();
+    if (error) throw error;
+    return data as MaterialPurchase;
+  },
+
+  async updateMaterialPurchase(
+    id: string,
+    patch: Partial<Pick<MaterialPurchase, 'item' | 'quantity' | 'supplier' | 'amount'>>
+  ): Promise<void> {
+    const { error } = await requireClient()
+      .from('material_purchases')
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq('id', id);
+    if (error) throw error;
   },
 };
