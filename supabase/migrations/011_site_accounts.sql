@@ -135,6 +135,18 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+-- Helper function: is the current user a sales_rep? Used to de-duplicate the
+-- repeated role-lookup subquery across the policies below.
+CREATE OR REPLACE FUNCTION public.is_sales_rep()
+RETURNS BOOLEAN AS $$
+BEGIN
+  RETURN EXISTS (
+    SELECT 1 FROM public.profiles
+    WHERE id = auth.uid() AND role = 'sales_rep'
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
 -- construction_sites, labour_types: readable by any authenticated user
 -- (supervisors need to read their own sites' names/rates); write = admin only.
 CREATE POLICY "Allow authenticated read sites" ON public.construction_sites
@@ -160,51 +172,75 @@ CREATE POLICY "Allow admin manage assignments" ON public.site_assignments
 CREATE POLICY "Allow site-scoped read attendance" ON public.labour_attendance
   FOR SELECT TO authenticated USING (
     public.is_admin() OR
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'sales_rep' OR
+    public.is_sales_rep() OR
     public.is_assigned_to_site(site_id)
   );
 CREATE POLICY "Allow site-scoped insert attendance" ON public.labour_attendance
   FOR INSERT TO authenticated WITH CHECK (
-    public.is_admin() OR
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'sales_rep' OR
-    public.is_assigned_to_site(site_id)
+    (entered_by = auth.uid() OR public.is_admin()) AND (
+      public.is_admin() OR
+      public.is_sales_rep() OR
+      public.is_assigned_to_site(site_id)
+    )
   );
 CREATE POLICY "Allow owner-or-admin update attendance" ON public.labour_attendance
-  FOR UPDATE TO authenticated USING (entered_by = auth.uid() OR public.is_admin());
+  FOR UPDATE TO authenticated USING (
+    public.is_admin()
+    OR (entered_by = auth.uid() AND (public.is_sales_rep() OR public.is_assigned_to_site(site_id)))
+  ) WITH CHECK (
+    public.is_admin()
+    OR (entered_by = auth.uid() AND (public.is_sales_rep() OR public.is_assigned_to_site(site_id)))
+  );
 CREATE POLICY "Allow admin delete attendance" ON public.labour_attendance
   FOR DELETE TO authenticated USING (public.is_admin());
 
 CREATE POLICY "Allow site-scoped read materials" ON public.material_purchases
   FOR SELECT TO authenticated USING (
     public.is_admin() OR
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'sales_rep' OR
+    public.is_sales_rep() OR
     public.is_assigned_to_site(site_id)
   );
 CREATE POLICY "Allow site-scoped insert materials" ON public.material_purchases
   FOR INSERT TO authenticated WITH CHECK (
-    public.is_admin() OR
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'sales_rep' OR
-    public.is_assigned_to_site(site_id)
+    (entered_by = auth.uid() OR public.is_admin()) AND (
+      public.is_admin() OR
+      public.is_sales_rep() OR
+      public.is_assigned_to_site(site_id)
+    )
   );
 CREATE POLICY "Allow owner-or-admin update materials" ON public.material_purchases
-  FOR UPDATE TO authenticated USING (entered_by = auth.uid() OR public.is_admin());
+  FOR UPDATE TO authenticated USING (
+    public.is_admin()
+    OR (entered_by = auth.uid() AND (public.is_sales_rep() OR public.is_assigned_to_site(site_id)))
+  ) WITH CHECK (
+    public.is_admin()
+    OR (entered_by = auth.uid() AND (public.is_sales_rep() OR public.is_assigned_to_site(site_id)))
+  );
 CREATE POLICY "Allow admin delete materials" ON public.material_purchases
   FOR DELETE TO authenticated USING (public.is_admin());
 
 CREATE POLICY "Allow site-scoped read expenses" ON public.site_expenses
   FOR SELECT TO authenticated USING (
     public.is_admin() OR
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'sales_rep' OR
+    public.is_sales_rep() OR
     public.is_assigned_to_site(site_id)
   );
 CREATE POLICY "Allow site-scoped insert expenses" ON public.site_expenses
   FOR INSERT TO authenticated WITH CHECK (
-    public.is_admin() OR
-    (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'sales_rep' OR
-    public.is_assigned_to_site(site_id)
+    (entered_by = auth.uid() OR public.is_admin()) AND (
+      public.is_admin() OR
+      public.is_sales_rep() OR
+      public.is_assigned_to_site(site_id)
+    )
   );
 CREATE POLICY "Allow owner-or-admin update expenses" ON public.site_expenses
-  FOR UPDATE TO authenticated USING (entered_by = auth.uid() OR public.is_admin());
+  FOR UPDATE TO authenticated USING (
+    public.is_admin()
+    OR (entered_by = auth.uid() AND (public.is_sales_rep() OR public.is_assigned_to_site(site_id)))
+  ) WITH CHECK (
+    public.is_admin()
+    OR (entered_by = auth.uid() AND (public.is_sales_rep() OR public.is_assigned_to_site(site_id)))
+  );
 CREATE POLICY "Allow admin delete expenses" ON public.site_expenses
   FOR DELETE TO authenticated USING (public.is_admin());
 
@@ -212,13 +248,34 @@ CREATE POLICY "Allow admin delete expenses" ON public.site_expenses
 -- site_supervisor means default-deny.
 CREATE POLICY "Allow admin/sales_rep read payments" ON public.client_payments
   FOR SELECT TO authenticated USING (
-    public.is_admin() OR (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'sales_rep'
+    public.is_admin() OR public.is_sales_rep()
   );
 CREATE POLICY "Allow admin/sales_rep insert payments" ON public.client_payments
   FOR INSERT TO authenticated WITH CHECK (
-    public.is_admin() OR (SELECT role FROM public.profiles WHERE id = auth.uid()) = 'sales_rep'
+    (entered_by = auth.uid() OR public.is_admin()) AND (public.is_admin() OR public.is_sales_rep())
   );
 CREATE POLICY "Allow owner-or-admin update payments" ON public.client_payments
-  FOR UPDATE TO authenticated USING (entered_by = auth.uid() OR public.is_admin());
+  FOR UPDATE TO authenticated USING (
+    public.is_admin()
+    OR (entered_by = auth.uid() AND public.is_sales_rep())
+  ) WITH CHECK (
+    public.is_admin()
+    OR (entered_by = auth.uid() AND public.is_sales_rep())
+  );
 CREATE POLICY "Allow admin delete payments" ON public.client_payments
   FOR DELETE TO authenticated USING (public.is_admin());
+
+-- ------------------------------------------------------------------------------
+-- 9. CLOSE A PRE-EXISTING ESCALATION HOLE: profiles.role must not be
+-- self-editable, or every role-gated policy above (and the ones in 001) is
+-- defeated by a user updating their own role. This supersedes 001's
+-- "Allow users update own profile" policy with one that forbids changing role.
+-- ------------------------------------------------------------------------------
+DROP POLICY IF EXISTS "Allow users update own profile" ON public.profiles;
+CREATE POLICY "Allow users update own profile" ON public.profiles
+  FOR UPDATE TO authenticated
+  USING (id = auth.uid() OR public.is_admin())
+  WITH CHECK (
+    public.is_admin()
+    OR (id = auth.uid() AND role = (SELECT role FROM public.profiles WHERE id = auth.uid()))
+  );
