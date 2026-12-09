@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import { crmService } from '@/lib/crm-service';
 import { siteAccountsService } from '@/lib/site-accounts-service';
 import { Profile } from '@/lib/types/crm';
@@ -23,37 +24,62 @@ export default function AccountsPage() {
   const [sitesWithTotals, setSitesWithTotals] = useState<SiteWithTotals[]>([]);
   const [loading, setLoading] = useState(true);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const currentUserRef = useRef<Profile | null>(null);
+
+  // Fetches the sites (and their totals) visible to a given user. Shared by
+  // the initial load and by the crm-user-changed handler, so re-fetching only
+  // happens when the resolved user actually changed.
+  const loadSitesForUser = useCallback(async (user: Profile) => {
+    let sites = await siteAccountsService.getSites();
+
+    if (user.role === 'site_supervisor') {
+      const assignedIds = await siteAccountsService.getAssignedSiteIds(user.id);
+      const assignedSet = new Set(assignedIds);
+      sites = sites.filter((site) => assignedSet.has(site.id));
+    }
+
+    const totalsList = await Promise.all(
+      sites.map((site) => siteAccountsService.getSiteTotals(site.id))
+    );
+
+    setSitesWithTotals(sites.map((site, idx) => ({ site, totals: totalsList[idx] })));
+  }, []);
 
   const loadAccounts = useCallback(async () => {
     setLoading(true);
     try {
       const user = (await crmService.refreshCurrentUser()) || crmService.getCurrentUser();
       setCurrentUser(user);
-
-      let sites = await siteAccountsService.getSites();
-
-      if (user.role === 'site_supervisor') {
-        const assignedIds = await siteAccountsService.getAssignedSiteIds(user.id);
-        const assignedSet = new Set(assignedIds);
-        sites = sites.filter((site) => assignedSet.has(site.id));
-      }
-
-      const totalsList = await Promise.all(
-        sites.map((site) => siteAccountsService.getSiteTotals(site.id))
-      );
-
-      setSitesWithTotals(sites.map((site, idx) => ({ site, totals: totalsList[idx] })));
+      await loadSitesForUser(user);
+    } catch {
+      toast.error('Failed to load sites.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadSitesForUser]);
+
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
 
   useEffect(() => {
     loadAccounts();
-    const handleUserChange = () => loadAccounts();
+
+    // Only re-read the already-current user here (no refreshCurrentUser call)
+    // — refreshCurrentUser is what dispatches this very event, so calling it
+    // again from this handler would loop forever. Re-fetch sites/totals only
+    // if the user actually changed (id or role).
+    const handleUserChange = () => {
+      const user = crmService.getCurrentUser();
+      const prev = currentUserRef.current;
+      setCurrentUser(user);
+      if (user && (!prev || prev.id !== user.id || prev.role !== user.role)) {
+        loadSitesForUser(user).catch(() => toast.error('Failed to load sites.'));
+      }
+    };
     window.addEventListener('crm-user-changed', handleUserChange);
     return () => window.removeEventListener('crm-user-changed', handleUserChange);
-  }, [loadAccounts]);
+  }, [loadAccounts, loadSitesForUser]);
 
   const handleCreated = (site: ConstructionSite) => {
     setSitesWithTotals((prev) => [
