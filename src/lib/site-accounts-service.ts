@@ -6,6 +6,7 @@ import {
   LabourType,
   LabourAttendance,
   MaterialPurchase,
+  SiteExpense,
   SiteStatus,
 } from './types/site-accounts';
 
@@ -195,6 +196,39 @@ export const siteAccountsService = {
   ): Promise<void> {
     const { error } = await requireClient()
       .from('material_purchases')
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq('id', id);
+    if (error) throw error;
+  },
+
+  async getSiteExpenses(siteId: string): Promise<SiteExpense[]> {
+    const { data, error } = await requireClient()
+      .from('site_expenses')
+      .select('*')
+      .eq('site_id', siteId)
+      .order('expense_date', { ascending: false });
+    if (error) throw error;
+    return data as SiteExpense[];
+  },
+
+  async addSiteExpense(
+    input: Omit<SiteExpense, 'id' | 'created_at' | 'updated_at'>
+  ): Promise<SiteExpense> {
+    const { data, error } = await requireClient()
+      .from('site_expenses')
+      .insert(input)
+      .select()
+      .single();
+    if (error) throw error;
+    return data as SiteExpense;
+  },
+
+  async updateSiteExpense(
+    id: string,
+    patch: Partial<Pick<SiteExpense, 'particular' | 'amount'>>
+  ): Promise<void> {
+    const { error } = await requireClient()
+      .from('site_expenses')
       .update({ ...patch, updated_at: new Date().toISOString() })
       .eq('id', id);
     if (error) throw error;
