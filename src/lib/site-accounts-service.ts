@@ -139,15 +139,41 @@ export const siteAccountsService = {
     workerCount: number;
     enteredBy: string;
   }): Promise<LabourAttendance> {
-    const { data: labourType, error: labourTypeError } = await requireClient()
-      .from('labour_types')
-      .select('daily_rate')
-      .eq('id', input.labourTypeId)
-      .single();
-    if (labourTypeError) throw labourTypeError;
+    // Check for an existing row for this (site_id, labour_type_id, work_date)
+    // first. Editing an existing day must NOT rewrite its locked-in
+    // rate_at_entry to today's daily_rate, and must NOT reassign entered_by
+    // to whoever is editing it now — both would corrupt historical data.
+    const { data: existingRow, error: existingError } = await requireClient()
+      .from('labour_attendance')
+      .select('rate_at_entry, entered_by')
+      .eq('site_id', input.siteId)
+      .eq('labour_type_id', input.labourTypeId)
+      .eq('work_date', input.workDate)
+      .maybeSingle();
+    if (existingError) throw existingError;
 
-    const dailyRate = (labourType as { daily_rate: number }).daily_rate;
-    const amount = calcAttendanceAmount(input.workerCount, dailyRate);
+    let rateAtEntry: number;
+    let enteredBy: string;
+
+    if (existingRow) {
+      // Editing an existing day: preserve its original rate and author.
+      const existing = existingRow as { rate_at_entry: number; entered_by: string };
+      rateAtEntry = existing.rate_at_entry;
+      enteredBy = existing.entered_by;
+    } else {
+      // Brand-new entry: snapshot today's rate and record the current caller.
+      const { data: labourType, error: labourTypeError } = await requireClient()
+        .from('labour_types')
+        .select('daily_rate')
+        .eq('id', input.labourTypeId)
+        .single();
+      if (labourTypeError) throw labourTypeError;
+
+      rateAtEntry = (labourType as { daily_rate: number }).daily_rate;
+      enteredBy = input.enteredBy;
+    }
+
+    const amount = calcAttendanceAmount(input.workerCount, rateAtEntry);
 
     const { data, error } = await requireClient()
       .from('labour_attendance')
@@ -157,9 +183,9 @@ export const siteAccountsService = {
           labour_type_id: input.labourTypeId,
           work_date: input.workDate,
           worker_count: input.workerCount,
-          rate_at_entry: dailyRate,
+          rate_at_entry: rateAtEntry,
           amount,
-          entered_by: input.enteredBy,
+          entered_by: enteredBy,
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'site_id,labour_type_id,work_date' }
