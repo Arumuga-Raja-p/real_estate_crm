@@ -12,6 +12,7 @@ import { LabourTypeManager } from '@/components/accounts/LabourTypeManager';
 import { SiteAssignmentManager } from '@/components/accounts/SiteAssignmentManager';
 import { AttendanceTab } from '@/components/accounts/AttendanceTab';
 import { MaterialTab } from '@/components/accounts/MaterialTab';
+import { ExpensesTab } from '@/components/accounts/ExpensesTab';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -143,10 +144,7 @@ export default function SiteDetailPage({ params }: { params: Promise<{ siteId: s
           </TabsContent>
 
           <TabsContent value="expenses">
-            {/* Filled in by Task 15 */}
-            <div className="p-8 text-center text-xs text-muted-foreground">
-              Site expenses coming soon.
-            </div>
+            {currentUser && <ExpensesTab siteId={siteId} currentUserId={currentUser.id} />}
           </TabsContent>
 
           {showPayments && (
