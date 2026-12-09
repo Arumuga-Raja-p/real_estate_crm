@@ -55,6 +55,8 @@ export function AttendanceTab({ siteId, currentUserId }: AttendanceTabProps) {
       ]);
       setLabourTypes(types);
       setAttendance(rows);
+    } catch {
+      toast.error('Failed to load attendance.');
     } finally {
       setLoading(false);
     }
@@ -135,10 +137,12 @@ export function AttendanceTab({ siteId, currentUserId }: AttendanceTabProps) {
         });
       }
       toast.success('Attendance saved.');
-      await loadAll();
     } catch {
       toast.error('Failed to save attendance.');
     } finally {
+      // Re-load regardless of outcome: if the loop failed partway through, the
+      // rows that did save before the failure should still be reflected in the UI.
+      await loadAll();
       setSaving(false);
     }
   };
