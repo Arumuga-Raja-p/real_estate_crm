@@ -24,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Shield, UserCheck, UserPlus, Trash2, KeyRound, Copy, Eye, EyeOff } from 'lucide-react';
+import { Shield, UserCheck, HardHat, UserPlus, Trash2, KeyRound, Copy, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function TeamPage() {
@@ -193,6 +193,7 @@ export default function TeamPage() {
                   <SelectContent>
                     <SelectItem value="sales_rep">Sales Representative</SelectItem>
                     <SelectItem value="admin">Administrator</SelectItem>
+                    <SelectItem value="site_supervisor">Site Supervisor</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -271,6 +272,8 @@ export default function TeamPage() {
                 <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted shrink-0">
                   {profile.role === 'admin' ? (
                     <Shield className="h-4 w-4 text-foreground" />
+                  ) : profile.role === 'site_supervisor' ? (
+                    <HardHat className="h-4 w-4 text-foreground" />
                   ) : (
                     <UserCheck className="h-4 w-4 text-foreground" />
                   )}
@@ -282,7 +285,11 @@ export default function TeamPage() {
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <Badge variant={profile.role === 'admin' ? 'default' : 'secondary'} className="text-[10px] uppercase">
-                  {profile.role === 'admin' ? 'Admin' : 'Sales Rep'}
+                  {profile.role === 'admin'
+                    ? 'Admin'
+                    : profile.role === 'site_supervisor'
+                      ? 'Site Supervisor'
+                      : 'Sales Rep'}
                 </Badge>
                 <Button
                   variant="ghost"
