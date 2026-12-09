@@ -1,5 +1,12 @@
 import { createClient } from './supabase/client';
-import { ConstructionSite, SiteAssignment, LabourType, SiteStatus } from './types/site-accounts';
+import { calcAttendanceAmount } from './site-accounts-calc';
+import {
+  ConstructionSite,
+  SiteAssignment,
+  LabourType,
+  LabourAttendance,
+  SiteStatus,
+} from './types/site-accounts';
 
 function requireClient() {
   const supabase = createClient();
@@ -106,5 +113,56 @@ export const siteAccountsService = {
       .update({ daily_rate: dailyRate })
       .eq('id', id);
     if (error) throw error;
+  },
+
+  async getAttendance(siteId: string, workDate?: string): Promise<LabourAttendance[]> {
+    let query = requireClient()
+      .from('labour_attendance')
+      .select('*, labour_type:labour_types(*)')
+      .eq('site_id', siteId);
+    if (workDate) {
+      query = query.eq('work_date', workDate);
+    }
+    const { data, error } = await query.order('work_date', { ascending: false });
+    if (error) throw error;
+    return data as LabourAttendance[];
+  },
+
+  async upsertAttendance(input: {
+    siteId: string;
+    labourTypeId: string;
+    workDate: string;
+    workerCount: number;
+    enteredBy: string;
+  }): Promise<LabourAttendance> {
+    const { data: labourType, error: labourTypeError } = await requireClient()
+      .from('labour_types')
+      .select('daily_rate')
+      .eq('id', input.labourTypeId)
+      .single();
+    if (labourTypeError) throw labourTypeError;
+
+    const dailyRate = (labourType as { daily_rate: number }).daily_rate;
+    const amount = calcAttendanceAmount(input.workerCount, dailyRate);
+
+    const { data, error } = await requireClient()
+      .from('labour_attendance')
+      .upsert(
+        {
+          site_id: input.siteId,
+          labour_type_id: input.labourTypeId,
+          work_date: input.workDate,
+          worker_count: input.workerCount,
+          rate_at_entry: dailyRate,
+          amount,
+          entered_by: input.enteredBy,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'site_id,labour_type_id,work_date' }
+      )
+      .select()
+      .single();
+    if (error) throw error;
+    return data as LabourAttendance;
   },
 };
