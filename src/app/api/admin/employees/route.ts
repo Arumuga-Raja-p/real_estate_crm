@@ -33,9 +33,9 @@ export async function POST(request: NextRequest) {
   const body = await request.json();
   const { email, fullName, role } = body as { email?: string; fullName?: string; role?: string };
 
-  if (!email || !fullName || (role !== 'admin' && role !== 'sales_rep')) {
+  if (!email || !fullName || (role !== 'admin' && role !== 'sales_rep' && role !== 'site_supervisor')) {
     return NextResponse.json(
-      { error: 'email, fullName, and a valid role (admin or sales_rep) are required.' },
+      { error: 'email, fullName, and a valid role (admin, sales_rep, or site_supervisor) are required.' },
       { status: 400 }
     );
   }

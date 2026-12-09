@@ -59,8 +59,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ temporaryPassword });
   }
 
-  if (role !== undefined && role !== 'admin' && role !== 'sales_rep') {
-    return NextResponse.json({ error: 'role must be admin or sales_rep.' }, { status: 400 });
+  if (role !== undefined && role !== 'admin' && role !== 'sales_rep' && role !== 'site_supervisor') {
+    return NextResponse.json({ error: 'role must be admin, sales_rep, or site_supervisor.' }, { status: 400 });
   }
 
   const { data, error } = await check.supabase!
