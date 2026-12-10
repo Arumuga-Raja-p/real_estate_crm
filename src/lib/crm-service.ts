@@ -522,21 +522,28 @@ export const crmService = {
     const currentUser = this.getCurrentUser();
     const supabase = createClient();
     if (supabase) {
-      try {
-        const { data: existing } = await supabase.from('leads').select('stage').eq('id', id).single();
-        await supabase.from('leads').update({ stage, updated_at: new Date().toISOString() }).eq('id', id);
-        if (existing && existing.stage !== stage) {
-          await supabase.from('lead_notes').insert({
-            lead_id: id,
-            author_id: currentUser.id,
-            note: `Stage changed: ${existing.stage} → ${stage}`,
-            activity_type: 'Status Change',
-          });
-        }
-        return;
-      } catch {
-        // Fallback
+      const { data: existing, error: fetchError } = await supabase.from('leads').select('stage').eq('id', id).single();
+      if (fetchError) throw new Error(fetchError.message);
+
+      const { error: updateError } = await supabase
+        .from('leads')
+        .update({ stage, updated_at: new Date().toISOString() })
+        .eq('id', id);
+      if (updateError) throw new Error(updateError.message);
+
+      if (existing && existing.stage !== stage) {
+        // author_id must be the real auth.uid() — see addLeadNote for why the
+        // cached currentUser.id isn't safe to trust against the RLS check.
+        const { data: { user: authUser } } = await supabase.auth.getUser();
+        const { error: noteError } = await supabase.from('lead_notes').insert({
+          lead_id: id,
+          author_id: authUser?.id ?? currentUser.id,
+          note: `Stage changed: ${existing.stage} → ${stage}`,
+          activity_type: 'Status Change',
+        });
+        if (noteError) throw new Error(noteError.message);
       }
+      return;
     }
 
     crmStore.init();
@@ -594,33 +601,38 @@ export const crmService = {
     const resolvedStatus: FollowUpStatus | null = followUpDate ? followUpStatus || 'Pending' : null;
     const supabase = createClient();
     if (supabase) {
-      try {
-        const isValidUuid = (val?: string | null) =>
-          Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
-        const authorUuid = isValidUuid(currentUser.id) ? currentUser.id : null;
+      // Live mode: write straight to Supabase and surface any error.
+      // (Never silently fall back to local mock here — otherwise the UI says
+      // "saved" while the database never changes, and the Activity Timeline
+      // never shows the note because it's reloaded straight from Supabase.)
+      //
+      // author_id MUST be the real auth.uid() of this session — the INSERT
+      // RLS policy on lead_notes is `WITH CHECK (author_id = auth.uid())`.
+      // The cached crmStore currentUser.id can go stale (set once by
+      // refreshCurrentUser() on page mount) and silently mismatch, which
+      // Postgres then rejects with 42501. Read it fresh here instead.
+      const { data: { user: authUser } } = await supabase.auth.getUser();
+      if (!authUser) throw new Error('Not signed in — please log in again before saving a note.');
 
-        const { data, error } = await supabase
-          .from('lead_notes')
-          .insert({
-            lead_id: leadId,
-            author_id: authorUuid,
-            note,
-            follow_up_date: followUpDate || null,
-            activity_type: activityType,
-            follow_up_status: resolvedStatus,
-          })
-          .select()
-          .single();
-        if (error) throw new Error(error.message);
+      const { data, error } = await supabase
+        .from('lead_notes')
+        .insert({
+          lead_id: leadId,
+          author_id: authUser.id,
+          note,
+          follow_up_date: followUpDate || null,
+          activity_type: activityType,
+          follow_up_status: resolvedStatus,
+        })
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
 
-        if (resolvedStatus === 'Completed') {
-          await supabase.from('leads').update({ last_contacted_at: new Date().toISOString() }).eq('id', leadId);
-        }
-
-        return data as LeadNote;
-      } catch {
-        // Fallback
+      if (resolvedStatus === 'Completed') {
+        await supabase.from('leads').update({ last_contacted_at: new Date().toISOString() }).eq('id', leadId);
       }
+
+      return data as LeadNote;
     }
 
     crmStore.init();
@@ -650,19 +662,25 @@ export const crmService = {
   async completeFollowUp(noteId: string): Promise<void> {
     const supabase = createClient();
     if (supabase) {
-      try {
-        const { data: noteRow } = await supabase.from('lead_notes').select('lead_id').eq('id', noteId).single();
-        await supabase
-          .from('lead_notes')
-          .update({ follow_up_status: 'Completed', is_completed: true, updated_at: new Date().toISOString() })
-          .eq('id', noteId);
-        if (noteRow) {
-          await supabase.from('leads').update({ last_contacted_at: new Date().toISOString() }).eq('id', noteRow.lead_id);
-        }
-        return;
-      } catch {
-        // Fallback
+      // Live mode: surface any error instead of silently falling back to the
+      // local mock (see addLeadNote for why).
+      const { data: noteRow, error: fetchError } = await supabase
+        .from('lead_notes')
+        .select('lead_id')
+        .eq('id', noteId)
+        .single();
+      if (fetchError) throw new Error(fetchError.message);
+
+      const { error } = await supabase
+        .from('lead_notes')
+        .update({ follow_up_status: 'Completed', is_completed: true, updated_at: new Date().toISOString() })
+        .eq('id', noteId);
+      if (error) throw new Error(error.message);
+
+      if (noteRow) {
+        await supabase.from('leads').update({ last_contacted_at: new Date().toISOString() }).eq('id', noteRow.lead_id);
       }
+      return;
     }
 
     crmStore.init();
@@ -680,37 +698,41 @@ export const crmService = {
     const currentUser = this.getCurrentUser();
     const supabase = createClient();
     if (supabase) {
-      try {
-        const { data: original, error: fetchError } = await supabase
-          .from('lead_notes')
-          .select('*')
-          .eq('id', noteId)
-          .single();
-        if (fetchError || !original) throw new Error(fetchError?.message || 'Follow-up not found.');
+      // Live mode: surface any error instead of silently falling back to the
+      // local mock (see addLeadNote for why).
+      const { data: original, error: fetchError } = await supabase
+        .from('lead_notes')
+        .select('*')
+        .eq('id', noteId)
+        .single();
+      if (fetchError || !original) throw new Error(fetchError?.message || 'Follow-up not found.');
 
-        await supabase
-          .from('lead_notes')
-          .update({ follow_up_status: 'Rescheduled', updated_at: new Date().toISOString() })
-          .eq('id', noteId);
+      const { error: updateError } = await supabase
+        .from('lead_notes')
+        .update({ follow_up_status: 'Rescheduled', updated_at: new Date().toISOString() })
+        .eq('id', noteId);
+      if (updateError) throw new Error(updateError.message);
 
-        const { data: rescheduled, error: insertError } = await supabase
-          .from('lead_notes')
-          .insert({
-            lead_id: original.lead_id,
-            author_id: currentUser.id,
-            note: `Rescheduled from ${original.follow_up_date ? new Date(original.follow_up_date).toLocaleDateString() : 'previous date'}.`,
-            follow_up_date: newDate,
-            activity_type: original.activity_type || 'Other',
-            follow_up_status: 'Pending',
-            rescheduled_from_id: noteId,
-          })
-          .select()
-          .single();
-        if (insertError) throw new Error(insertError.message);
-        return rescheduled as LeadNote;
-      } catch {
-        // Fallback below
-      }
+      // author_id must be the real auth.uid() — see addLeadNote for why the
+      // cached currentUser.id isn't safe to trust against the RLS check.
+      const { data: { user: authUser } } = await supabase.auth.getUser();
+      if (!authUser) throw new Error('Not signed in — please log in again before rescheduling.');
+
+      const { data: rescheduled, error: insertError } = await supabase
+        .from('lead_notes')
+        .insert({
+          lead_id: original.lead_id,
+          author_id: authUser.id,
+          note: `Rescheduled from ${original.follow_up_date ? new Date(original.follow_up_date).toLocaleDateString() : 'previous date'}.`,
+          follow_up_date: newDate,
+          activity_type: original.activity_type || 'Other',
+          follow_up_status: 'Pending',
+          rescheduled_from_id: noteId,
+        })
+        .select()
+        .single();
+      if (insertError) throw new Error(insertError.message);
+      return rescheduled as LeadNote;
     }
 
     crmStore.init();
