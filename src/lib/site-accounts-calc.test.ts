@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calcAttendanceAmount, calcProfitLoss, calcSiteTotals, parseDateOrRange } from './site-accounts-calc';
+import { calcAttendanceAmount, calcProfitLoss, calcSiteTotals, parseDateOrRange, siteTotalsFromSums } from './site-accounts-calc';
 
 describe('calcAttendanceAmount', () => {
   it('handles fractional worker counts', () => {
@@ -38,5 +38,18 @@ describe('parseDateOrRange', () => {
     // misread, something else entirely — day <= 12 on both sides is unsafe to resolve automatically.
     const result = parseDateOrRange('10/01/2026', 2026);
     expect(result.ambiguous).toBe(true);
+  });
+});
+
+describe('siteTotalsFromSums', () => {
+  it('converts numeric strings from the site_totals view and computes profit/loss', () => {
+    expect(
+      siteTotalsFromSums({ total_labour: '30000.50', total_material: 20000, total_expenses: '4999.5', total_received: '100000' })
+    ).toEqual({ totalLabour: 30000.5, totalMaterial: 20000, totalExpenses: 4999.5, totalReceived: 100000, profitLoss: 45000 });
+  });
+  it('treats null sums (no rows, or hidden by RLS) as zero', () => {
+    expect(
+      siteTotalsFromSums({ total_labour: null, total_material: null, total_expenses: 1200, total_received: null })
+    ).toEqual({ totalLabour: 0, totalMaterial: 0, totalExpenses: 1200, totalReceived: 0, profitLoss: -1200 });
   });
 });

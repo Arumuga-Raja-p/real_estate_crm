@@ -38,11 +38,14 @@ export default function AccountsPage() {
       sites = sites.filter((site) => assignedSet.has(site.id));
     }
 
-    const totalsList = await Promise.all(
-      sites.map((site) => siteAccountsService.getSiteTotals(site.id))
-    );
+    const totalsBySite = await siteAccountsService.getAllSiteTotals();
 
-    setSitesWithTotals(sites.map((site, idx) => ({ site, totals: totalsList[idx] })));
+    setSitesWithTotals(
+      sites.map((site) => ({
+        site,
+        totals: totalsBySite[site.id] ?? { totalLabour: 0, totalMaterial: 0, totalExpenses: 0, totalReceived: 0, profitLoss: 0 },
+      }))
+    );
   }, []);
 
   const loadAccounts = useCallback(async () => {

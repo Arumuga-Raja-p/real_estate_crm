@@ -48,10 +48,13 @@ export default function OverallReportsPage() {
     }
 
     const sites = await siteAccountsService.getSites();
-    const totalsList = await Promise.all(
-      sites.map((site) => siteAccountsService.getSiteTotals(site.id))
+    const totalsBySite = await siteAccountsService.getAllSiteTotals();
+    setSitesWithTotals(
+      sites.map((site) => ({
+        site,
+        totals: totalsBySite[site.id] ?? { totalLabour: 0, totalMaterial: 0, totalExpenses: 0, totalReceived: 0, profitLoss: 0 },
+      }))
     );
-    setSitesWithTotals(sites.map((site, idx) => ({ site, totals: totalsList[idx] })));
   }, []);
 
   const loadReport = useCallback(async () => {

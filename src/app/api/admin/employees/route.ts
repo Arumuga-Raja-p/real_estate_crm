@@ -56,11 +56,25 @@ export async function POST(request: NextRequest) {
     email,
     password: temporaryPassword,
     email_confirm: true,
-    user_metadata: { full_name: fullName, role },
+    user_metadata: { full_name: fullName },
   });
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+
+  // The signup trigger always creates the profile as 'sales_rep' (it no longer
+  // trusts client-supplied metadata), so apply the admin-chosen role here with
+  // the service-role client.
+  const { error: roleError } = await adminClient
+    .from('profiles')
+    .update({ role, updated_at: new Date().toISOString() })
+    .eq('id', data.user.id);
+
+  if (roleError) {
+    // Don't leave behind an account with the wrong role.
+    await adminClient.auth.admin.deleteUser(data.user.id);
+    return NextResponse.json({ error: `Could not set role: ${roleError.message}` }, { status: 500 });
   }
 
   return NextResponse.json({ user: data.user, temporaryPassword });

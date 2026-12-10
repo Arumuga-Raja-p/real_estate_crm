@@ -203,7 +203,13 @@ The original 19-task plan only covered *adding* records. A follow-up pass added:
 - `updateClientPayment` (new service method — the other three `update*` methods already existed but were never wired to any UI)
 - `deleteMaterialPurchase`, `deleteSiteExpense`, `deleteClientPayment`, `deleteAttendance` (all new)
 
-**Rule:** Edit is available to anyone who can see the tab (the real gate is the owner-or-admin `UPDATE` RLS policy — if someone who isn't the original enterer or an admin tries to edit, the database rejects it and the UI shows an error toast). **Delete is only ever shown to `admin`** — matching exactly the admin-only `DELETE` policies already in the migration, so a non-admin never sees a button that would just fail.
+**Rule:** Edit is shown only on rows the user entered (admins see it on every row), matching the owner-or-admin `UPDATE` RLS policy. In the Attendance day editor, another user's entry for that day is shown read-only. **Delete is only ever shown to `admin`** — matching exactly the admin-only `DELETE` policies already in the migration, so a non-admin never sees a button that would just fail.
+
+> **Why the service also checks:** a PostgREST `UPDATE` that RLS blocks is *not* an error — it simply matches 0 rows. So `update*` methods select the updated id back and throw "You can only edit entries you added." when nothing was updated, instead of reporting a false success.
+
+**Clearing a worker count:** emptying a box that already has a saved count saves it as 0 workers / ₹0 (deleting attendance stays admin-only).
+
+**Totals:** site totals come from the `site_totals` view (migration `013_site_totals_view.sql`), summed in the database under the caller's RLS. This replaced summing every row in the browser, which broke past PostgREST's 1,000-row limit. The Attendance tab loads only the recent days it lists plus the date open in the editor.
 
 ```mermaid
 sequenceDiagram
@@ -217,7 +223,7 @@ sequenceDiagram
     U->>UI: Submit
     UI->>Svc: update*(id, patch)
     Svc->>DB: UPDATE ... WHERE id = ?
-    DB-->>Svc: OK (if owner/admin) or RLS error
+    DB-->>Svc: updated row (owner/admin) or 0 rows (RLS) → service throws
     Svc-->>UI: reload the list
 
     Note over U,UI: Delete button only exists in the DOM if isAdmin

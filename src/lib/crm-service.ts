@@ -1500,6 +1500,7 @@ export const crmService = {
 
     if (supabase) {
       // 1. Preferred: atomic RPC (locks the booking, frees the unit, reverts the lead)
+      let permissionError: string | null = null;
       try {
         const { error } = await supabase.rpc('cancel_property_booking', {
           p_booking_id: params.bookingId,
@@ -1507,9 +1508,15 @@ export const crmService = {
           p_reason: params.reason || null,
         });
         if (!error) return;
+        if (/NOT_AUTHORIZED|NOT_AUTHENTICATED/.test(error.message || '')) {
+          permissionError = error.message.replace(/^(NOT_AUTHORIZED|NOT_AUTHENTICATED):\s*/, '');
+        }
       } catch {
         // Fall through to the manual multi-step release below
       }
+      // The server refused on permissions: surface that instead of retrying
+      // through the manual path (which RLS would reject with a vaguer error).
+      if (permissionError) throw new Error(permissionError);
 
       try {
         const { data: booking, error: fetchError } = await supabase

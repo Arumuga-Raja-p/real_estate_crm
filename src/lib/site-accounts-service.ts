@@ -1,5 +1,5 @@
 import { createClient } from './supabase/client';
-import { calcAttendanceAmount, calcSiteTotals } from './site-accounts-calc';
+import { calcAttendanceAmount, siteTotalsFromSums } from './site-accounts-calc';
 import {
   ConstructionSite,
   SiteAssignment,
@@ -17,6 +17,24 @@ function requireClient() {
   if (!supabase) throw new Error('Supabase is not configured.');
   return supabase;
 }
+
+// RLS lets only the row's author (or an admin) update it. A blocked UPDATE is
+// not an error in PostgREST — it just matches 0 rows — so callers select the
+// updated ids back and use this to turn "nothing changed" into a real error.
+function assertUpdated(data: unknown[] | null): void {
+  if (!data || data.length === 0) {
+    throw new Error('You can only edit entries you added.');
+  }
+}
+
+const SITE_TOTALS_COLUMNS = 'site_id, total_labour, total_material, total_expenses, total_received';
+type SiteTotalsRow = {
+  site_id: string;
+  total_labour: number | string | null;
+  total_material: number | string | null;
+  total_expenses: number | string | null;
+  total_received: number | string | null;
+};
 
 export const siteAccountsService = {
   async getSites(): Promise<ConstructionSite[]> {
@@ -132,6 +150,21 @@ export const siteAccountsService = {
     return data as LabourAttendance[];
   },
 
+  // Most recent attendance rows, newest first. A day holds at most one row per
+  // labour type (unique site/type/date), so rowLimit = days × labour types
+  // always covers that many complete days.
+  async getRecentAttendance(siteId: string, rowLimit: number): Promise<LabourAttendance[]> {
+    if (rowLimit <= 0) return [];
+    const { data, error } = await requireClient()
+      .from('labour_attendance')
+      .select('*, labour_type:labour_types(*)')
+      .eq('site_id', siteId)
+      .order('work_date', { ascending: false })
+      .limit(rowLimit);
+    if (error) throw error;
+    return data as LabourAttendance[];
+  },
+
   async upsertAttendance(input: {
     siteId: string;
     labourTypeId: string;
@@ -222,11 +255,13 @@ export const siteAccountsService = {
     id: string,
     patch: Partial<Pick<MaterialPurchase, 'item' | 'quantity' | 'supplier' | 'amount'>>
   ): Promise<void> {
-    const { error } = await requireClient()
+    const { data, error } = await requireClient()
       .from('material_purchases')
       .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq('id', id);
+      .eq('id', id)
+      .select('id');
     if (error) throw error;
+    assertUpdated(data);
   },
 
   async deleteMaterialPurchase(id: string): Promise<void> {
@@ -263,11 +298,13 @@ export const siteAccountsService = {
     id: string,
     patch: Partial<Pick<SiteExpense, 'particular' | 'amount'>>
   ): Promise<void> {
-    const { error } = await requireClient()
+    const { data, error } = await requireClient()
       .from('site_expenses')
       .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq('id', id);
+      .eq('id', id)
+      .select('id');
     if (error) throw error;
+    assertUpdated(data);
   },
 
   async deleteSiteExpense(id: string): Promise<void> {
@@ -304,11 +341,13 @@ export const siteAccountsService = {
     id: string,
     patch: Partial<Pick<ClientPayment, 'particular' | 'amount' | 'payment_date'>>
   ): Promise<void> {
-    const { error } = await requireClient()
+    const { data, error } = await requireClient()
       .from('client_payments')
       .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq('id', id);
+      .eq('id', id)
+      .select('id');
     if (error) throw error;
+    assertUpdated(data);
   },
 
   async deleteClientPayment(id: string): Promise<void> {
@@ -327,24 +366,32 @@ export const siteAccountsService = {
     if (error) throw error;
   },
 
+  // Totals come from the site_totals view (migration 013), summed in the
+  // database under the caller's RLS, so they stay correct past 1,000 rows.
   async getSiteTotals(siteId: string): Promise<SiteTotals> {
-    const client = requireClient();
-    const [labourRes, materialRes, expensesRes, paymentsRes] = await Promise.all([
-      client.from('labour_attendance').select('amount').eq('site_id', siteId),
-      client.from('material_purchases').select('amount').eq('site_id', siteId),
-      client.from('site_expenses').select('amount').eq('site_id', siteId),
-      client.from('client_payments').select('amount').eq('site_id', siteId),
-    ]);
-    if (labourRes.error) throw labourRes.error;
-    if (materialRes.error) throw materialRes.error;
-    if (expensesRes.error) throw expensesRes.error;
-    if (paymentsRes.error) throw paymentsRes.error;
+    const { data, error } = await requireClient()
+      .from('site_totals')
+      .select(SITE_TOTALS_COLUMNS)
+      .eq('site_id', siteId)
+      .maybeSingle();
+    if (error) throw error;
+    return siteTotalsFromSums(
+      (data as SiteTotalsRow | null) ?? {
+        total_labour: 0, total_material: 0, total_expenses: 0, total_received: 0,
+      }
+    );
+  },
 
-    const labour = (labourRes.data as { amount: number }[]).map((row) => row.amount);
-    const material = (materialRes.data as { amount: number }[]).map((row) => row.amount);
-    const expenses = (expensesRes.data as { amount: number }[]).map((row) => row.amount);
-    const payments = (paymentsRes.data as { amount: number }[]).map((row) => row.amount);
-
-    return calcSiteTotals({ labour, material, expenses, payments });
+  // Totals for every site the caller can see, in one request. Keyed by site id.
+  async getAllSiteTotals(): Promise<Record<string, SiteTotals>> {
+    const { data, error } = await requireClient()
+      .from('site_totals')
+      .select(SITE_TOTALS_COLUMNS);
+    if (error) throw error;
+    const result: Record<string, SiteTotals> = {};
+    for (const row of (data ?? []) as SiteTotalsRow[]) {
+      result[row.site_id] = siteTotalsFromSums(row);
+    }
+    return result;
   },
 };

@@ -210,15 +210,18 @@ export function MaterialTab({ siteId, currentUserId, isAdmin }: MaterialTabProps
                       </td>
                       <td className="py-2 pr-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openEditDialog(row)}
-                            className="h-7 w-7 p-0"
-                            aria-label="Edit purchase"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
+                          {/* RLS only lets the author or an admin update a row */}
+                          {(isAdmin || row.entered_by === currentUserId) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => openEditDialog(row)}
+                              className="h-7 w-7 p-0"
+                              aria-label="Edit purchase"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
                           {isAdmin && (
                             <Button
                               size="sm"

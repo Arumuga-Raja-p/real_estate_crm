@@ -43,6 +43,31 @@ export function calcSiteTotals(rows: {
   };
 }
 
+// Maps one row of the site_totals view (sums may arrive as numbers, numeric
+// strings, or null) to the app's totals shape.
+export function siteTotalsFromSums(row: {
+  total_labour: number | string | null;
+  total_material: number | string | null;
+  total_expenses: number | string | null;
+  total_received: number | string | null;
+}): { totalLabour: number; totalMaterial: number; totalExpenses: number; totalReceived: number; profitLoss: number } {
+  const toAmount = (v: number | string | null) => {
+    const n = Number(v ?? 0);
+    return Number.isFinite(n) ? round2(n) : 0;
+  };
+  const totalLabour = toAmount(row.total_labour);
+  const totalMaterial = toAmount(row.total_material);
+  const totalExpenses = toAmount(row.total_expenses);
+  const totalReceived = toAmount(row.total_received);
+  return {
+    totalLabour,
+    totalMaterial,
+    totalExpenses,
+    totalReceived,
+    profitLoss: calcProfitLoss(totalReceived, totalLabour, totalMaterial, totalExpenses),
+  };
+}
+
 function toIsoDate(year: number, month: number, day: number): string | null {
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
