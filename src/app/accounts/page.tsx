@@ -164,7 +164,7 @@ export default function AccountsPage() {
 
   return (
     <DashboardShell
-      title="Site finance"
+      title="Site Finance Details"
       subtitle={showMoney ? 'What each construction site has cost, and what the client has paid.' : 'What each of your sites has cost so far.'}
     >
       <div className="sa">

@@ -18,16 +18,30 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface DatePickerProps {
+  id?: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
+  max?: string;
+  disabled?: boolean;
   'aria-label'?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
 }
 
 const WEEKDAY_LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-export function DatePicker({ value, onChange, placeholder = 'Pick a date', className = '', ...rest }: DatePickerProps) {
+export function DatePicker({
+  id,
+  value,
+  onChange,
+  placeholder = 'Pick a date',
+  className = '',
+  max,
+  disabled = false,
+  ...rest
+}: DatePickerProps) {
   const [open, setOpen] = useState(false);
   const selectedDate = value ? new Date(value) : null;
   const [viewMonth, setViewMonth] = useState(() => selectedDate || new Date());
@@ -37,12 +51,16 @@ export function DatePicker({ value, onChange, placeholder = 'Pick a date', class
     end: endOfWeek(endOfMonth(viewMonth)),
   });
 
+  const maxDate = max ? new Date(max + 'T23:59:59') : null;
+
   const handleOpenChange = (next: boolean) => {
+    if (disabled) return;
     setOpen(next);
     if (next) setViewMonth(selectedDate || new Date());
   };
 
   const handleSelect = (day: Date) => {
+    if (maxDate && day > maxDate) return;
     onChange(format(day, 'yyyy-MM-dd'));
     setOpen(false);
   };
@@ -50,16 +68,20 @@ export function DatePicker({ value, onChange, placeholder = 'Pick a date', class
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger
-        className={`inline-flex items-center gap-1.5 rounded-md border border-input bg-muted/30 px-2.5 h-9 text-xs text-left cursor-pointer hover:bg-muted/60 transition ${className}`}
+        id={id}
+        disabled={disabled}
+        className={`inline-flex items-center gap-1.5 rounded-md border border-input bg-muted/30 px-2.5 h-9 text-xs text-left cursor-pointer hover:bg-muted/60 transition disabled:opacity-55 disabled:cursor-default ${className}`}
         aria-label={rest['aria-label']}
+        aria-invalid={rest['aria-invalid']}
+        aria-describedby={rest['aria-describedby']}
       >
-        <CalendarIcon className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+        <CalendarIcon className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
         <span className={selectedDate ? 'text-foreground' : 'text-muted-foreground'}>
           {selectedDate ? format(selectedDate, 'dd MMM yyyy') : placeholder}
         </span>
       </PopoverTrigger>
 
-      <PopoverContent className="w-[260px] p-3">
+      <PopoverContent className="w-[260px] p-3 z-[70]">
         <div className="flex items-center justify-between pb-2">
           <button
             type="button"
@@ -88,20 +110,24 @@ export function DatePicker({ value, onChange, placeholder = 'Pick a date', class
             const inMonth = isSameMonth(day, viewMonth);
             const selected = selectedDate && isSameDay(day, selectedDate);
             const today = isToday(day);
+            const isDisabledDay = Boolean(maxDate && day > maxDate);
 
             return (
               <button
                 key={day.toISOString()}
                 type="button"
+                disabled={isDisabledDay}
                 onClick={() => handleSelect(day)}
                 className={`flex h-7 w-7 items-center justify-center rounded-md text-[11px] font-medium transition ${
-                  selected
-                    ? 'bg-primary text-primary-foreground font-bold'
-                    : today
-                      ? 'ring-1 ring-inset ring-primary text-foreground'
-                      : inMonth
-                        ? 'text-foreground hover:bg-muted'
-                        : 'text-muted-foreground/40 hover:bg-muted/50'
+                  isDisabledDay
+                    ? 'text-muted-foreground/30 cursor-not-allowed'
+                    : selected
+                      ? 'bg-primary text-primary-foreground font-bold'
+                      : today
+                        ? 'ring-1 ring-inset ring-primary text-foreground'
+                        : inMonth
+                          ? 'text-foreground hover:bg-muted'
+                          : 'text-muted-foreground/40 hover:bg-muted/50'
                 }`}
               >
                 {format(day, 'd')}

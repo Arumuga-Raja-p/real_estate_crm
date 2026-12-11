@@ -22,8 +22,8 @@ export function UnitCard({ unit, onEdit, onDelete, onBook }: UnitCardProps) {
 
   return (
     <Card
-      className={`relative overflow-hidden transition-all duration-150 bg-card border ${
-        isBooked ? 'border-border/60 bg-muted/20 opacity-80' : 'border-border hover:border-primary/50 hover:shadow-2xs'
+      className={`relative overflow-hidden transition-all duration-200 bg-card border-0 ${
+        isBooked ? 'opacity-75 bg-muted/30' : 'hover:-translate-y-0.5'
       }`}
     >
       <CardContent className="p-4 space-y-3">
@@ -79,7 +79,7 @@ export function UnitCard({ unit, onEdit, onDelete, onBook }: UnitCardProps) {
                   size="sm"
                   variant="outline"
                   onClick={() => onEdit(unit)}
-                  className="h-7 px-2 text-xs border-border bg-background hover:bg-muted flex items-center gap-1"
+                  className="h-7 px-2 text-xs flex items-center gap-1"
                   title="Edit unit details"
                 >
                   <Pencil className="h-3 w-3" />

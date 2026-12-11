@@ -40,7 +40,7 @@ export function UnitSidePanel({
     return (
       <aside
         aria-label="What's left"
-        className="hidden lg:block rounded-2xl border border-border bg-card p-5 shadow-card"
+        className="hidden lg:block rounded-2xl ring-1 ring-black/[0.03] dark:ring-white/[0.06] bg-card p-5 shadow-card"
       >
         <h2 className="text-base font-semibold text-foreground">What&apos;s left here</h2>
         <p className="mt-1 mb-3 text-sm text-muted-foreground">Pick a unit on the map to see its price and book it.</p>

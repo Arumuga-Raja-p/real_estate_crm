@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { DatePicker } from '@/components/common/DatePicker';
 
 interface DateRangeFieldsProps {
   /** Prefix for input ids, so two pickers on one page never share an id. */
@@ -49,26 +50,24 @@ export function DateRangeFields({ idPrefix, from, to, max, validate, onChange }:
     <div className="sa-range-wrap">
       <div role="group" aria-label="Date range" className="sa-range">
         <label htmlFor={`${idPrefix}-from`} className="sa-muted">From</label>
-        <input
+        <DatePicker
           id={`${idPrefix}-from`}
-          className="sa-inp"
-          type="date"
+          className="h-[38px] rounded-[8px] px-2.5 bg-[var(--sa-card)] border-[var(--sa-input)]"
           max={max}
           value={draft.from}
           aria-invalid={!!error}
           aria-describedby={error ? `${idPrefix}-range-error` : undefined}
-          onChange={(e) => update('from', e.target.value)}
+          onChange={(v) => update('from', v)}
         />
         <label htmlFor={`${idPrefix}-to`} className="sa-muted">to</label>
-        <input
+        <DatePicker
           id={`${idPrefix}-to`}
-          className="sa-inp"
-          type="date"
+          className="h-[38px] rounded-[8px] px-2.5 bg-[var(--sa-card)] border-[var(--sa-input)]"
           max={max}
           value={draft.to}
           aria-invalid={!!error}
           aria-describedby={error ? `${idPrefix}-range-error` : undefined}
-          onChange={(e) => update('to', e.target.value)}
+          onChange={(v) => update('to', v)}
         />
       </div>
       {error && <p id={`${idPrefix}-range-error`} role="alert" className="sa-range-error">{error}</p>}

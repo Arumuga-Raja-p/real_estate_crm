@@ -62,8 +62,10 @@ const UNIT_WORD: Record<PropertyCategory, [string, string]> = {
 const unitWord = (category: PropertyCategory, count: number) => UNIT_WORD[category][count === 1 ? 0 : 1];
 
 const chipClass = (on: boolean) =>
-  `min-h-9 shrink-0 rounded-full border px-3.5 text-[13px] font-medium transition-colors cursor-pointer ${
-    on ? 'border-foreground bg-foreground text-background' : 'border-border bg-card text-foreground hover:bg-muted'
+  `min-h-9 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition-all cursor-pointer ${
+    on
+      ? 'bg-gradient-to-b from-emerald-500 to-emerald-600 text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_0_0_#047857,0_4px_10px_-2px_rgba(16,185,129,0.35)]'
+      : 'bg-card ring-1 ring-black/[0.06] dark:ring-white/[0.08] text-foreground shadow-[0_2px_0_0_rgba(0,0,0,0.04)] hover:-translate-y-0.5 hover:bg-accent/70'
   }`;
 
 function PropertiesContent() {
@@ -550,7 +552,7 @@ function PropertiesContent() {
       onClick={() => setIsConcurrencyModalOpen(true)}
       variant="outline"
       size="sm"
-      className="h-9 rounded-full border-border bg-card text-foreground hover:bg-muted font-semibold text-xs hidden md:flex items-center gap-1.5 shadow-2xs whitespace-nowrap"
+      className="h-9 rounded-full font-semibold text-xs hidden md:flex items-center gap-1.5 whitespace-nowrap"
     >
       <Zap className="h-3.5 w-3.5 text-foreground" />
       Simulate Concurrency Collision
@@ -826,7 +828,7 @@ function PropertiesContent() {
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
           <section
             aria-label="Availability map"
-            className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6"
+            className="min-w-0 rounded-2xl ring-1 ring-black/[0.03] dark:ring-white/[0.06] bg-card p-5 shadow-card sm:p-6"
           >
             {currentUnits.length > 0 || (managing && currentBuildings.length > 0) ? (
               <BuildingMap

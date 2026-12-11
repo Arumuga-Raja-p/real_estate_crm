@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { DatePicker } from '@/components/common/DatePicker';
 import { siteAccountsService } from '@/lib/site-accounts-service';
 import { LedgerKind } from '@/lib/types/site-accounts';
 import { localTodayIso } from '@/lib/site-accounts-format';
@@ -177,7 +178,13 @@ export function LedgerEntryForm({ kind, siteId, currentUserId, editing, idPrefix
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <label htmlFor={id('date')} className="sa-label">Date</label>
-              <input id={id('date')} className="sa-inp" type="date" max={today} value={draft.date} onChange={set('date')} />
+              <DatePicker
+                id={id('date')}
+                className="w-full h-[38px] rounded-[8px] px-2.5 bg-[var(--sa-card)] border-[var(--sa-input)]"
+                max={today}
+                value={draft.date}
+                onChange={(val) => setDraft((d) => ({ ...d, date: val }))}
+              />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <label htmlFor={id('amt')} className="sa-label">Amount (₹)</label>

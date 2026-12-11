@@ -2,6 +2,7 @@
 
 import { Spinner } from '@/components/ui/skeleton';
 import React, { useEffect, useRef, useState } from 'react';
+import { DatePicker } from '@/components/common/DatePicker';
 import { siteAccountsService } from '@/lib/site-accounts-service';
 import { calcAttendanceAmount } from '@/lib/site-accounts-calc';
 import { LabourAttendance, LabourType } from '@/lib/types/site-accounts';
@@ -234,15 +235,15 @@ export function AttendanceDayForm({
         {allowDateChange && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <label htmlFor={`${idPrefix}-date`} className="sa-label" style={{ minWidth: 40 }}>Date</label>
-            <input
+            <DatePicker
               id={`${idPrefix}-date`}
-              className="sa-inp"
-              style={{ maxWidth: 200 }}
-              type="date"
+              className="w-[200px] h-[38px] rounded-[8px] px-2.5 bg-[var(--sa-card)] border-[var(--sa-input)]"
               max={today}
               value={workDate}
               disabled={saving}
-              onChange={(e) => changeDate(e.target.value)}
+              onChange={(val) => {
+                if (val) changeDate(val);
+              }}
             />
           </div>
         )}
