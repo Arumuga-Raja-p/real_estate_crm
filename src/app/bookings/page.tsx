@@ -1,5 +1,6 @@
 'use client';
 
+import { Spinner } from '@/components/ui/skeleton';
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Booking } from '@/lib/types/crm';
@@ -11,7 +12,8 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Count } from '@/components/dashboard/Count';
 import { EmptyState } from '@/components/common/EmptyState';
-import { KpiRowSkeleton, TableBlockSkeleton } from '@/components/common/MotionPrimitives';
+import { KpiRowSkeleton, TableSkeleton } from '@/components/common/Skeletons';
+import { LoadingRegion } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
@@ -111,10 +113,10 @@ export default function BookingsPage() {
       actionButton={headerActions}
     >
       {isLoading ? (
-        <div className="space-y-5 sm:space-y-6">
+        <LoadingRegion label="Loading bookings" className="space-y-5 sm:space-y-6">
           <KpiRowSkeleton count={3} />
-          <TableBlockSkeleton />
-        </div>
+          <TableSkeleton columns={[1, 1.8, 1.6, 1, 1, 1.2, 1, 0.6]} rows={8} />
+        </LoadingRegion>
       ) : (
       <div className="space-y-5 sm:space-y-6">
         {/* Metric Cards */}
@@ -392,7 +394,7 @@ export default function BookingsPage() {
               disabled={isCancelling}
               variant="destructive"
             >
-              {isCancelling ? 'Cancelling...' : 'Yes, Cancel Booking'}
+              {isCancelling ? <><Spinner />Cancelling...</> : 'Yes, Cancel Booking'}
             </Button>
           </DialogFooter>
         </DialogContent>

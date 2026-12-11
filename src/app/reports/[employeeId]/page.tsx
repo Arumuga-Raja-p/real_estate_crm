@@ -1,5 +1,6 @@
 'use client';
 
+import { ReportSkeleton } from '@/components/common/Skeletons';
 import React, { useState, useEffect, useCallback, useMemo, use } from 'react';
 import Link from 'next/link';
 import { motion } from 'motion/react';
@@ -235,15 +236,7 @@ export default function EmployeeReportPage({ params }: { params: Promise<{ emplo
   if (loading) {
     return (
       <DashboardShell title="Reports">
-        <div className="space-y-4 animate-pulse">
-          <div className="h-12 w-full rounded-2xl bg-muted/60" />
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="h-24 rounded-[20px] bg-card shadow-card" />
-            ))}
-          </div>
-          <div className="h-64 rounded-[22px] bg-card shadow-card" />
-        </div>
+        <ReportSkeleton columns={[2, 1, 1, 1, 1.2]} />
       </DashboardShell>
     );
   }

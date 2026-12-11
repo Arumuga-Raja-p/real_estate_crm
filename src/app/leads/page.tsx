@@ -15,7 +15,8 @@ import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/common/DatePicker';
 import { Card, CardContent } from '@/components/ui/card';
 import { Count } from '@/components/dashboard/Count';
-import { KpiRowSkeleton, TableBlockSkeleton } from '@/components/common/MotionPrimitives';
+import { KanbanSkeleton, KpiRowSkeleton, TableSkeleton } from '@/components/common/Skeletons';
+import { LoadingRegion } from '@/components/ui/skeleton';
 import {
   Select,
   SelectContent,
@@ -196,10 +197,10 @@ function LeadsPageInner() {
         </div>
 
         {isLoading ? (
-          <>
+          <LoadingRegion label="Loading leads" className="space-y-5">
             <KpiRowSkeleton />
-            <TableBlockSkeleton />
-          </>
+            {viewMode === 'kanban' ? <KanbanSkeleton columns={7} /> : <TableSkeleton columns={[2, 1.4, 1.6, 1, 1, 1, 1, 1, 0.6]} rows={8} />}
+          </LoadingRegion>
         ) : (
         <>
         {/* Stats Row */}

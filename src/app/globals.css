@@ -296,3 +296,26 @@
   --normal-border: color-mix(in oklch, var(--info) 35%, transparent);
   --normal-text: var(--info);
 }
+/* Skeleton loader: a soft light sweep over a muted block. Reduced motion
+   gets a static block (and spinners stop spinning). */
+@keyframes skeleton-shimmer {
+  100% { transform: translateX(100%); }
+}
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in oklch, var(--muted) 85%, var(--foreground) 4%);
+  border-radius: 6px;
+}
+.skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--background) 60%, transparent), transparent);
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after { animation: none; display: none; }
+  .spinner { animation: none !important; }
+}

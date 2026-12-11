@@ -1,5 +1,6 @@
 'use client';
 
+import { Spinner } from '@/components/ui/skeleton';
 import React, { useState, useEffect } from 'react';
 import { Lead, LeadStage, LeadSource, LEAD_STAGES, LEAD_SOURCES, Profile } from '@/lib/types/crm';
 import { crmService } from '@/lib/crm-service';
@@ -44,6 +45,7 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
   const [stage, setStage] = useState<LeadStage>('New');
   const [assignedTo, setAssignedTo] = useState<string>('');
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -52,7 +54,7 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
         setProfiles(allProfiles);
         const defaultRep = allProfiles.find((p) => p.role === 'sales_rep') || allProfiles[0];
         if (defaultRep) setAssignedTo(defaultRep.id);
-      });
+      }).finally(() => setProfilesLoaded(true));
     }
   }, [isOpen]);
 
@@ -255,10 +257,11 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
                 <UserCheck className="h-3.5 w-3.5 text-muted-foreground" />
                 Assign Sales Rep
               </Label>
-              <Select value={assignedTo} onValueChange={(val) => val && setAssignedTo(val)}>
+              <Select value={assignedTo} onValueChange={(val) => val && setAssignedTo(val)} disabled={!profilesLoaded}>
                 <SelectTrigger size="lg" className="w-full">
                   <SelectValue placeholder="Select sales rep...">
                     {(val: string) => {
+                      if (!profilesLoaded) return <span className="flex items-center gap-2 text-muted-foreground"><Spinner />Loading team…</span>;
                       const p = profiles.find((profile) => profile.id === val);
                       return p ? `${p.full_name} (${p.role === 'admin' ? 'Admin' : 'Rep'})` : 'Select sales rep...';
                     }}
@@ -297,7 +300,7 @@ export function LeadModal({ isOpen, onClose, onSuccess }: LeadModalProps) {
               Cancel
             </Button>
             <Button type="submit" disabled={loading}>
-              {loading ? 'Creating...' : 'Save Lead'}
+              {loading ? <><Spinner />Creating...</> : 'Save Lead'}
             </Button>
           </DialogFooter>
         </form>

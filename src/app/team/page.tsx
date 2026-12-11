@@ -1,5 +1,8 @@
 'use client';
 
+import { Spinner } from '@/components/ui/skeleton';
+import { ListSkeleton } from '@/components/common/Skeletons';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import React, { useState, useEffect, useCallback } from 'react';
 import { crmService } from '@/lib/crm-service';
 import { Profile, UserRole } from '@/lib/types/crm';
@@ -121,8 +124,14 @@ export default function TeamPage() {
 
   if (loading) {
     return (
-      <DashboardShell>
-        <div className="p-12 text-center text-xs text-muted-foreground">Loading team...</div>
+      <DashboardShell title="Team Management">
+        <LoadingRegion label="Loading team" className="overflow-hidden rounded-[20px] bg-card shadow-card">
+          <div className="space-y-2 border-b border-border/60 p-5">
+            <Skeleton className="h-5 w-40 rounded" />
+            <Skeleton className="h-3 w-72 max-w-full rounded" />
+          </div>
+          <ListSkeleton rows={5} />
+        </LoadingRegion>
       </DashboardShell>
     );
   }
@@ -199,7 +208,7 @@ export default function TeamPage() {
               </div>
               <DialogFooter>
                 <Button type="submit" disabled={inviting} className="text-xs font-semibold">
-                  {inviting ? 'Sending invite...' : 'Send Invite'}
+                  {inviting ? <><Spinner />Sending invite...</> : 'Send Invite'}
                 </Button>
               </DialogFooter>
             </form>

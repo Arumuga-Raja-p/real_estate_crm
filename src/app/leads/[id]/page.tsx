@@ -1,5 +1,7 @@
 'use client';
 
+import { Spinner } from '@/components/ui/skeleton';
+import { LeadDetailSkeleton } from '@/components/common/Skeletons';
 import React, { useState, useEffect, use } from 'react';
 import { Lead, LeadNote, LeadStage, LEAD_STAGES, Profile, ActivityType, ACTIVITY_TYPES } from '@/lib/types/crm';
 import { crmService } from '@/lib/crm-service';
@@ -214,16 +216,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
   if (!lead) {
     return (
       <DashboardShell>
-        <div className="space-y-5 animate-pulse">
-          <div className="h-10 w-64 rounded-xl bg-muted/70" />
-          <div className="grid gap-4 grid-cols-1 lg:grid-cols-3">
-            <div className="lg:col-span-2 space-y-4">
-              <div className="h-40 rounded-[20px] bg-card shadow-card" />
-              <div className="h-56 rounded-[20px] bg-card shadow-card" />
-            </div>
-            <div className="h-72 rounded-[20px] bg-card shadow-card" />
-          </div>
-        </div>
+        <LeadDetailSkeleton />
       </DashboardShell>
     );
   }
@@ -461,7 +454,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                       className="h-8 text-xs font-medium flex items-center gap-1.5"
                     >
                       <Send className="h-3 w-3" />
-                      {savingNote ? 'Posting...' : 'Save Note'}
+                      {savingNote ? <><Spinner />Posting...</> : 'Save Note'}
                     </Button>
                   </div>
                 </form>
@@ -621,7 +614,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                 Cancel
               </Button>
               <Button type="submit" disabled={isSavingEdit}>
-                {isSavingEdit ? 'Saving...' : 'Save Changes'}
+                {isSavingEdit ? <><Spinner />Saving...</> : 'Save Changes'}
               </Button>
             </DialogFooter>
           </form>

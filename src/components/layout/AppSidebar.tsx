@@ -18,6 +18,7 @@ import {
   CalendarDays,
   BarChart3,
   Wallet,
+  ChevronDown,
 } from 'lucide-react';
 import { crmService } from '@/lib/crm-service';
 import { Profile } from '@/lib/types/crm';
@@ -41,6 +42,10 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
+  // The sidebar mounts with each page, so this starts open on ledger pages.
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
+    '/accounts': pathname.startsWith('/accounts'),
+  }));
 
   useEffect(() => {
     void Promise.resolve().then(() => setCurrentUser(crmService.getCurrentUser()));
@@ -58,13 +63,29 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
     router.push('/login');
   };
 
-  const navItems = [
+  type NavChild = { href: string; label: string; isActive: (path: string) => boolean };
+  type NavItem = { href: string; label: string; icon: typeof Wallet; badge?: string; children?: NavChild[] };
+
+  const navItems: NavItem[] = [
     { href: '/', label: 'Overview', icon: LayoutDashboard },
     { href: '/leads', label: 'Leads & Pipeline', icon: Users, badge: '7 Stages' },
     { href: '/calendar', label: 'Calendar', icon: CalendarDays },
     { href: '/properties', label: 'Inventory & Units', icon: Building2 },
     { href: '/bookings', label: 'Bookings Log', icon: CheckCircle2 },
-    { href: '/accounts', label: 'Site Accounts', icon: Wallet },
+    {
+      href: '/accounts',
+      label: 'Site Finance',
+      icon: Wallet,
+      // The overall report is admin-only, so only admins get the sub-menu.
+      ...(currentUser?.role === 'admin'
+        ? {
+            children: [
+              { href: '/accounts', label: 'All sites', isActive: (path: string) => path.startsWith('/accounts') && !path.startsWith('/accounts/reports') },
+              { href: '/accounts/reports', label: 'Overall report', isActive: (path: string) => path.startsWith('/accounts/reports') },
+            ],
+          }
+        : {}),
+    },
     ...(currentUser?.role === 'admin'
       ? [
           { href: '/reports', label: 'Reports', icon: BarChart3 },
@@ -125,34 +146,84 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+              const groupOpen = !!item.children && !!openGroups[item.href];
               return (
+                <div key={item.href}>
+                <div className="relative">
                 <Link
-                  key={item.href}
                   href={item.href}
                   onClick={onClose}
-                  className={`relative flex items-center justify-between px-4 py-3 text-sm font-medium rounded-full transition-colors ${
+                  aria-current={isActive && !item.children ? 'page' : undefined}
+                  className={`relative flex items-center justify-between px-4 py-2.5 text-sm font-medium rounded-xl transition-colors ${
                     isActive
-                      ? 'text-primary-foreground font-semibold'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-accent/70'
-                  }`}
+                      ? 'text-foreground font-semibold'
+                      : 'text-foreground/75 hover:text-foreground hover:bg-muted'
+                  } ${item.children ? 'pr-11' : ''}`}
                 >
                   {isActive && (
                     <motion.span
                       layoutId="activeNavPill"
                       transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                      className="absolute inset-0 rounded-full bg-gradient-to-r from-primary to-primary/90 shadow-glow-primary-sm"
+                      className="absolute inset-0 rounded-xl bg-primary/12 dark:bg-primary/20"
                     />
                   )}
                   <div className="relative z-10 flex items-center gap-2.5">
-                    <Icon className={`h-4 w-4 ${isActive ? 'text-primary-foreground' : 'text-muted-foreground'}`} />
+                    <Icon className={`h-4 w-4 ${isActive ? 'text-foreground' : 'text-foreground/60'}`} />
                     <span>{item.label}</span>
                   </div>
                   {item.badge && (
-                    <span className={`relative z-10 text-[10px] font-normal ${isActive ? 'text-primary-foreground/80' : 'text-muted-foreground/80'}`}>
+                    <span className={`relative z-10 text-[10px] font-normal ${isActive ? 'text-foreground/70' : 'text-muted-foreground/80'}`}>
                       {item.badge}
                     </span>
                   )}
                 </Link>
+                {item.children && (
+                  <button
+                    type="button"
+                    aria-expanded={groupOpen}
+                    aria-controls={`nav-group-${item.href.slice(1)}`}
+                    aria-label={`${groupOpen ? 'Hide' : 'Show'} ${item.label} pages`}
+                    onClick={() => setOpenGroups((prev) => ({ ...prev, [item.href]: !prev[item.href] }))}
+                    className={`absolute right-2 top-1/2 z-20 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full transition cursor-pointer ${
+                      isActive ? 'text-foreground hover:bg-primary/15' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    }`}
+                  >
+                    <ChevronDown className={`h-4 w-4 transition-transform ${groupOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                )}
+                </div>
+                {item.children && groupOpen && (
+                  <ul id={`nav-group-${item.href.slice(1)}`} className="mt-1 ml-[23px] space-y-0.5">
+                    {item.children.map((child, i) => {
+                      const childActive = child.isActive(pathname);
+                      const isLast = i === item.children!.length - 1;
+                      return (
+                        <li key={child.href} className="relative pl-5">
+                          {/* Tree connector: a curved elbow into each row, and the trunk continuing past every row but the last. */}
+                          <span aria-hidden="true" className="absolute left-0 top-0 h-1/2 w-3.5 rounded-bl-lg border-b border-l border-border" />
+                          {!isLast && <span aria-hidden="true" className="absolute left-0 top-1/2 bottom-[-2px] border-l border-border" />}
+                          <Link
+                            href={child.href}
+                            onClick={onClose}
+                            aria-current={childActive ? 'page' : undefined}
+                            className={`flex items-center gap-2.5 px-3 py-2 text-[13px] rounded-lg transition-colors ${
+                              childActive
+                                ? 'text-foreground font-semibold bg-muted/70'
+                                : 'text-foreground/70 font-medium hover:text-foreground hover:bg-muted'
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${childActive ? 'bg-primary' : 'bg-muted-foreground/50'}`}
+                            />
+                            {child.label}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                </div>
               );
             })}
           </nav>

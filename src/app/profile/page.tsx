@@ -1,5 +1,7 @@
 'use client';
 
+import { Spinner } from '@/components/ui/skeleton';
+import { ProfileSkeleton } from '@/components/common/Skeletons';
 import React, { useState, useEffect } from 'react';
 import { crmService } from '@/lib/crm-service';
 import { Profile, Lead, Booking } from '@/lib/types/crm';
@@ -106,7 +108,7 @@ export default function ProfilePage() {
   if (!currentUser) {
     return (
       <DashboardShell>
-        <div className="p-12 text-center text-xs text-muted-foreground">Loading profile...</div>
+        <ProfileSkeleton />
       </DashboardShell>
     );
   }
@@ -285,7 +287,7 @@ export default function ProfilePage() {
                 className="text-xs font-semibold flex items-center gap-1.5"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                {saving ? 'Saving...' : 'Save Profile Changes'}
+                {saving ? <><Spinner />Saving...</> : 'Save Profile Changes'}
               </Button>
             </CardFooter>
           </Card>

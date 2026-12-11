@@ -1,5 +1,6 @@
 'use client';
 
+import { Spinner } from '@/components/ui/skeleton';
 import React, { useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -108,7 +109,7 @@ function LoginForm() {
             </div>
             <Button type="submit" disabled={loading} className="w-full text-xs font-semibold flex items-center gap-1.5">
               <LogIn className="h-3.5 w-3.5" />
-              {loading ? 'Signing in...' : 'Sign In'}
+              {loading ? <><Spinner />Signing in...</> : 'Sign In'}
             </Button>
           </form>
           <p className="mt-4 text-center text-[11px] text-muted-foreground">

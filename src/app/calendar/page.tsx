@@ -1,5 +1,7 @@
 'use client';
 
+import { CalendarSkeleton } from '@/components/common/Skeletons';
+import { Spinner } from '@/components/ui/skeleton';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   startOfMonth,
@@ -49,6 +51,8 @@ export default function CalendarPage() {
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [activityFilter, setActivityFilter] = useState<string>('All');
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  // Key of the range + filters whose events are on screen; null until the first load.
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
 
   useEffect(() => {
     const user = crmService.getCurrentUser();
@@ -69,16 +73,24 @@ export default function CalendarPage() {
 
   const gridDays = useMemo(() => eachDayOfInterval({ start: range.from, end: range.to }), [range]);
 
+  const requestKey = [range.from.toISOString(), range.to.toISOString(), assignedFilter, statusFilter, activityFilter].join('|');
+
   const loadEvents = useCallback(async () => {
-    const data = await crmService.getCalendarData({
-      dateFrom: range.from.toISOString(),
-      dateTo: range.to.toISOString(),
-      assignedTo: assignedFilter,
-      status: statusFilter as FollowUpStatus | 'All',
-      activityType: activityFilter as ActivityType | 'All',
-    });
-    setEvents(data);
+    const key = [range.from.toISOString(), range.to.toISOString(), assignedFilter, statusFilter, activityFilter].join('|');
+    try {
+      const data = await crmService.getCalendarData({
+        dateFrom: range.from.toISOString(),
+        dateTo: range.to.toISOString(),
+        assignedTo: assignedFilter,
+        status: statusFilter as FollowUpStatus | 'All',
+        activityType: activityFilter as ActivityType | 'All',
+      });
+      setEvents(data);
+    } finally {
+      setLoadedKey(key);
+    }
   }, [range, assignedFilter, statusFilter, activityFilter]);
+  const refreshing = loadedKey !== null && loadedKey !== requestKey;
 
   useEffect(() => {
     loadEvents();
@@ -164,8 +176,14 @@ export default function CalendarPage() {
       <div className="space-y-5 sm:space-y-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+            <h2 className="flex items-center gap-2 text-xl sm:text-2xl font-bold tracking-tight text-foreground">
               Sales Calendar
+              {refreshing && (
+                <span role="status" className="inline-flex items-center text-muted-foreground">
+                  <Spinner />
+                  <span className="sr-only">Updating calendar</span>
+                </span>
+              )}
             </h2>
             <p className="text-xs sm:text-sm text-muted-foreground mt-1">
               New leads and scheduled follow-ups at a glance.
@@ -240,6 +258,10 @@ export default function CalendarPage() {
         </div>
 
         {/* Main content per view */}
+        {loadedKey === null ? (
+          <CalendarSkeleton />
+        ) : (
+        <div className={refreshing ? 'opacity-60 transition-opacity' : 'transition-opacity'} aria-busy={refreshing}>
         {view === 'day' ? (
           <CalendarDayPanel label={selectedDayLabel} events={selectedDayEvents} />
         ) : view === 'agenda' ? (
@@ -273,6 +295,8 @@ export default function CalendarPage() {
               <CalendarDayPanel label={selectedDayLabel} events={selectedDayEvents} />
             </div>
           </div>
+        )}
+        </div>
         )}
       </div>
     </DashboardShell>

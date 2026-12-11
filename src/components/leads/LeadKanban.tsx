@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Phone, Mail, IndianRupee, User, ArrowRight, CheckCircle2, GripVertical, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { useWheelScrollX } from '@/lib/use-wheel-scroll-x';
 
 interface LeadKanbanProps {
   leads: Lead[];
@@ -25,6 +26,9 @@ export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const pointerX = useRef<number | null>(null);
   const autoScrollTimer = useRef<number | null>(null);
+
+  // A mouse wheel moves the board sideways (touchpads already can).
+  useWheelScrollX(scrollContainerRef);
 
   const getLeadsByStage = (stage: LeadStage) => leads.filter((l) => l.stage === stage);
 
@@ -150,7 +154,7 @@ export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps
       ref={scrollContainerRef}
       onDragOver={(e) => updatePointer(e.clientX)}
       onDrop={() => stopAutoScroll()}
-      className={`flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar pb-6 pt-2 select-none -mx-4 px-4 sm:mx-0 sm:px-1 ${
+      className={`flex gap-3 sm:gap-4 overflow-x-auto pb-6 pt-2 select-none -mx-4 px-4 sm:mx-0 sm:px-1 ${
         draggedLeadId ? 'cursor-grabbing' : ''
       }`}
     >
