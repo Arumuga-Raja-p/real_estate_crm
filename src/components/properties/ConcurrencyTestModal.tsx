@@ -57,6 +57,8 @@ export function ConcurrencyTestModal({
 
   const runConcurrencyClash = async () => {
     if (!targetUnit || testLeads.length < 2) return;
+    // Never fire real bookings at a live database.
+    if (!crmService.isDemoMode()) return;
 
     setRunning(true);
     const unitId = targetUnit.id;

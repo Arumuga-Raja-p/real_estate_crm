@@ -4,17 +4,20 @@ import React from 'react';
 import { PropertyUnit } from '@/lib/types/crm';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { CheckCircle, XCircle, Pencil, Sparkles, X } from 'lucide-react';
+import { CheckCircle, XCircle, Pencil, Sparkles, X, Trash2 } from 'lucide-react';
 
 interface UnitDetailPanelProps {
   unit: PropertyUnit;
   onClose: () => void;
-  onEdit: (unit: PropertyUnit) => void;
+  /** Omitted for users who may not edit inventory. */
+  onEdit?: (unit: PropertyUnit) => void;
+  /** Omitted for users who may not delete inventory. Only offered for unbooked units. */
+  onDelete?: (unit: PropertyUnit) => void;
   onBook: (unit: PropertyUnit) => void;
 }
 
 /** Master-detail companion to StackingPlan / PlotGrid: click a cell, see everything about it here. */
-export function UnitDetailPanel({ unit, onClose, onEdit, onBook }: UnitDetailPanelProps) {
+export function UnitDetailPanel({ unit, onClose, onEdit, onDelete, onBook }: UnitDetailPanelProps) {
   const isBooked = unit.status === 'Booked';
 
   return (
@@ -62,15 +65,29 @@ export function UnitDetailPanel({ unit, onClose, onEdit, onBook }: UnitDetailPan
       <div className="flex items-center gap-2 shrink-0">
         {!isBooked && (
           <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => onEdit(unit)}
-              className="h-8 px-2.5 text-xs flex items-center gap-1"
-            >
-              <Pencil className="h-3 w-3" />
-              Edit
-            </Button>
+            {onEdit && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onEdit(unit)}
+                className="h-8 px-2.5 text-xs flex items-center gap-1"
+              >
+                <Pencil className="h-3 w-3" />
+                Edit
+              </Button>
+            )}
+              {onDelete && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  onClick={() => onDelete(unit)}
+                  aria-label={`Delete unit ${unit.unit_number}`}
+                  title="Delete unit"
+                  className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              )}
             <Button size="sm" onClick={() => onBook(unit)} className="h-8 px-3 text-xs font-medium flex items-center gap-1">
               <Sparkles className="h-3 w-3" />
               Book

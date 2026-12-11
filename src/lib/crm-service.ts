@@ -123,7 +123,39 @@ export const crmStore = new CRMStore();
 // UNIFIED CRM SERVICE API
 // ============================================================================
 
+/** A project with its inventory counts, as the Inventory page lists it. */
+export type ProjectSummary = Project & { building_count: number; unit_count: number; booked_count: number };
+
+/** Turns Postgres errors from inventory writes into messages a user can act on. */
+function friendlyInventoryError(error: { code?: string; message: string }): string {
+  if (error.code === '42501' || /row-level security/i.test(error.message)) {
+    return 'Only admins can add or change properties and units.';
+  }
+  if (error.code === '23505') {
+    return 'That unit number is already used in this tower or block.';
+  }
+  if (error.code === '23514' && /type/i.test(error.message)) {
+    return 'This unit type is not enabled in the database yet. Ask an admin to apply the latest database update.';
+  }
+  if ((error.code === 'PGRST204' || error.code === '42703') && /possession_date/i.test(error.message)) {
+    return 'Possession dates are not enabled in the database yet. Ask an admin to apply database update 016.';
+  }
+  return error.message;
+}
+
 export const crmService = {
+  /**
+   * True when no Supabase project is configured and the app runs on the local
+   * demo store. Demo-only tools (the concurrency simulator) must check this so
+   * they never write to real data.
+   */
+  isDemoMode(): boolean {
+    // Same check as createClient(), without building a client.
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    return !url || !key;
+  },
+
   // Current user: backed by the real Supabase Auth session once one exists,
   // falling back to the cached/mock profile until refreshCurrentUser() resolves.
   getCurrentUser(): Profile {
@@ -923,7 +955,7 @@ export const crmService = {
   // --------------------------------------------------------------------------
   // INVENTORY & PROPERTIES
   // --------------------------------------------------------------------------
-  async getProjects(): Promise<(Project & { building_count: number; unit_count: number })[]> {
+  async getProjects(): Promise<ProjectSummary[]> {
     const supabase = createClient();
     if (supabase) {
       try {
@@ -933,17 +965,22 @@ export const crmService = {
             *,
             buildings (
               id,
-              units (id)
+              units (id, status)
             )
           `)
           .order('created_at', { ascending: true });
 
-        if (!error && projects) {
-          type ProjectWithBuildings = Project & { buildings?: { id: string; units?: { id: string }[] }[] };
+        if (error) throw new Error(error.message);
+        if (projects) {
+          type ProjectWithBuildings = Project & { buildings?: { id: string; units?: { id: string; status: string }[] }[] };
 
           return (projects as ProjectWithBuildings[]).map((p) => {
             const buildings = p.buildings || [];
             const totalUnits = buildings.reduce((acc, b) => acc + (b.units?.length || 0), 0);
+            const bookedUnits = buildings.reduce(
+              (acc, b) => acc + (b.units?.filter((u) => u.status === 'Booked').length || 0),
+              0
+            );
             return {
               id: p.id,
               name: p.name,
@@ -952,18 +989,21 @@ export const crmService = {
               description: p.description,
               property_type: p.property_type,
               status: p.status,
-              featured_image: p.featured_image || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80',
+              // No stock-photo fallback: the gallery draws its own placeholder.
+              featured_image: p.featured_image || null,
+              possession_date: p.possession_date ?? null,
               created_at: p.created_at,
               updated_at: p.updated_at,
               building_count: buildings.length,
               unit_count: totalUnits,
+              booked_count: bookedUnits,
             };
           });
         }
         return [];
       } catch (err) {
         console.error('Failed to load projects from Supabase:', err);
-        return [];
+        throw new Error('Could not load properties. Check your connection and try again.');
       }
     }
 
@@ -976,6 +1016,7 @@ export const crmService = {
         ...proj,
         building_count: buildings.length,
         unit_count: units.length,
+        booked_count: units.filter((u) => u.status === 'Booked').length,
       };
     });
   },
@@ -987,6 +1028,8 @@ export const crmService = {
     status: Project['status'];
     propertyType?: Project['property_type'];
     notes?: string | null;
+    possessionDate?: string | null;
+    featuredImage?: string | null;
     buildingName: string;
     totalFloors: number;
   }): Promise<Project> {
@@ -1002,11 +1045,14 @@ export const crmService = {
             status: input.status,
             property_type: input.propertyType || null,
             description: input.notes?.trim() || null,
+            featured_image: input.featuredImage || null,
+            // Only sent when set, so adding a property still works before migration 016.
+            ...(input.possessionDate ? { possession_date: input.possessionDate } : {}),
           })
           .select()
           .single();
 
-        if (projectError) throw new Error(projectError.message);
+        if (projectError) throw new Error(friendlyInventoryError(projectError));
         if (!projectData) throw new Error('Project was not created.');
 
         const { error: buildingError } = await supabase
@@ -1035,6 +1081,8 @@ export const crmService = {
       description: input.notes?.trim() || null,
       property_type: input.propertyType || null,
       status: input.status,
+      featured_image: input.featuredImage || null,
+      possession_date: input.possessionDate || null,
       created_at: now,
       updated_at: now,
     };
@@ -1062,12 +1110,15 @@ export const crmService = {
       status: Project['status'];
       propertyType?: Project['property_type'];
       notes?: string | null;
+      /** undefined leaves the stored value alone; null clears it. */
+      possessionDate?: string | null;
+      featuredImage?: string | null;
     }
   ): Promise<void> {
     const supabase = createClient();
     if (supabase) {
       try {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('projects')
           .update({
             name: input.name,
@@ -1076,11 +1127,16 @@ export const crmService = {
             status: input.status,
             property_type: input.propertyType || null,
             description: input.notes?.trim() || null,
+            ...(input.possessionDate !== undefined ? { possession_date: input.possessionDate } : {}),
+            ...(input.featuredImage !== undefined ? { featured_image: input.featuredImage } : {}),
             updated_at: new Date().toISOString(),
           })
-          .eq('id', id);
+          .eq('id', id)
+          .select('id');
 
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyInventoryError(error));
+        // RLS hides rows a user may not change, so 0 rows means "not allowed".
+        if (!data?.length) throw new Error('Only admins can edit properties.');
         return;
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to update property in Supabase.';
@@ -1097,6 +1153,8 @@ export const crmService = {
     project.status = input.status;
     project.property_type = input.propertyType || null;
     project.description = input.notes?.trim() || null;
+    if (input.possessionDate !== undefined) project.possession_date = input.possessionDate;
+    if (input.featuredImage !== undefined) project.featured_image = input.featuredImage;
     project.updated_at = new Date().toISOString();
     crmStore.persist();
   },
@@ -1105,15 +1163,17 @@ export const crmService = {
     const supabase = createClient();
     if (supabase) {
       try {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('buildings')
           .update({
             name: input.name,
             total_floors: input.totalFloors,
           })
-          .eq('id', id);
+          .eq('id', id)
+          .select('id');
 
         if (error) throw new Error(error.message);
+        if (!data?.length) throw new Error('Only admins can edit towers and blocks.');
         return;
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to update tower in Supabase.';
@@ -1126,6 +1186,97 @@ export const crmService = {
     if (!building) throw new Error('Tower not found.');
     building.name = input.name;
     building.total_floors = input.totalFloors;
+    crmStore.persist();
+  },
+
+  /** Adds another tower, block or phase to an existing project (admin only). */
+  async createBuilding(input: { projectId: string; name: string; totalFloors: number }): Promise<Building> {
+    const supabase = createClient();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from('buildings')
+        .insert({ project_id: input.projectId, name: input.name, total_floors: input.totalFloors })
+        .select()
+        .single();
+      if (error) throw new Error(friendlyInventoryError(error));
+      if (!data) throw new Error('Tower or block was not created.');
+      return data as Building;
+    }
+
+    crmStore.init();
+    const building: Building = {
+      id: `bldg-${Date.now()}`,
+      project_id: input.projectId,
+      name: input.name,
+      total_floors: input.totalFloors,
+      created_at: new Date().toISOString(),
+    };
+    crmStore.buildings.push(building);
+    crmStore.persist();
+    return building;
+  },
+
+  /**
+   * Deletes a unit that has never been booked (admin only). Units with any
+   * booking, even a cancelled one, keep their history: the database refuses.
+   */
+  async deleteUnit(id: string): Promise<void> {
+    const supabase = createClient();
+    if (supabase) {
+      const { data, error } = await supabase.from('units').delete().eq('id', id).select('id');
+      if (error) {
+        if (error.code === '23503') {
+          throw new Error('This unit has booking history, so it cannot be deleted.');
+        }
+        throw new Error(friendlyInventoryError(error));
+      }
+      if (!data?.length) throw new Error('Only admins can delete units.');
+      return;
+    }
+
+    crmStore.init();
+    if (crmStore.bookings.some((b) => b.unit_id === id)) {
+      throw new Error('This unit has booking history, so it cannot be deleted.');
+    }
+    crmStore.units = crmStore.units.filter((u) => u.id !== id);
+    crmStore.persist();
+  },
+
+  /**
+   * Deletes a property that has no units yet (admin only); its empty towers or
+   * blocks go with it. Properties with units must have those removed first, so
+   * a slip can never wipe real inventory.
+   */
+  async deleteProject(id: string): Promise<void> {
+    const supabase = createClient();
+    if (supabase) {
+      const { data: buildingRows, error: buildingError } = await supabase
+        .from('buildings')
+        .select('id, units(id)')
+        .eq('project_id', id);
+      if (buildingError) throw new Error(buildingError.message);
+      const unitCount = (buildingRows || []).reduce(
+        (acc, b: { units?: { id: string }[] }) => acc + (b.units?.length || 0),
+        0
+      );
+      if (unitCount > 0) {
+        throw new Error(`This property still has ${unitCount} unit${unitCount === 1 ? '' : 's'}. Delete them first.`);
+      }
+
+      const { data, error } = await supabase.from('projects').delete().eq('id', id).select('id');
+      if (error) throw new Error(friendlyInventoryError(error));
+      if (!data?.length) throw new Error('Only admins can delete properties.');
+      return;
+    }
+
+    crmStore.init();
+    const buildingIds = crmStore.buildings.filter((b) => b.project_id === id).map((b) => b.id);
+    const unitCount = crmStore.units.filter((u) => buildingIds.includes(u.building_id)).length;
+    if (unitCount > 0) {
+      throw new Error(`This property still has ${unitCount} unit${unitCount === 1 ? '' : 's'}. Delete them first.`);
+    }
+    crmStore.buildings = crmStore.buildings.filter((b) => b.project_id !== id);
+    crmStore.projects = crmStore.projects.filter((p) => p.id !== id);
     crmStore.persist();
   },
 
@@ -1143,11 +1294,11 @@ export const crmService = {
         }
 
         const { data, error } = await query;
-        if (!error && data) return data as Building[];
-        return [];
+        if (error) throw new Error(error.message);
+        return (data || []) as Building[];
       } catch (err) {
         console.error('Failed to load buildings from Supabase:', err);
-        return [];
+        throw new Error('Could not load towers and blocks. Check your connection and try again.');
       }
     }
 
@@ -1191,7 +1342,8 @@ export const crmService = {
         }
 
         const { data, error } = await query;
-        if (!error && data) {
+        if (error) throw new Error(error.message);
+        if (data) {
           let units = data as PropertyUnit[];
           if (filters?.projectId && filters.projectId !== 'All') {
             units = units.filter(
@@ -1205,7 +1357,7 @@ export const crmService = {
         return [];
       } catch (err) {
         console.error('Failed to load units from Supabase:', err);
-        return [];
+        throw new Error('Could not load units. Check your connection and try again.');
       }
     }
 
@@ -1263,7 +1415,7 @@ export const crmService = {
           .single();
 
         if (!error && data) return data as PropertyUnit;
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyInventoryError(error));
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to create unit in Supabase.';
         throw new Error(message);
@@ -1295,7 +1447,7 @@ export const crmService = {
     const supabase = createClient();
     if (supabase) {
       try {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('units')
           .update({
             unit_number: input.unit_number,
@@ -1305,9 +1457,11 @@ export const crmService = {
             price: input.price,
             updated_at: new Date().toISOString(),
           })
-          .eq('id', id);
+          .eq('id', id)
+          .select('id');
 
-        if (error) throw new Error(error.message);
+        if (error) throw new Error(friendlyInventoryError(error));
+        if (!data?.length) throw new Error('Only admins can edit units.');
         return;
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to update unit in Supabase.';

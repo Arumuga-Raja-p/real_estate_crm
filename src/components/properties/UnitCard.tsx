@@ -5,16 +5,19 @@ import { PropertyUnit } from '@/lib/types/crm';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CheckCircle, XCircle, Pencil, Sparkles } from 'lucide-react';
+import { CheckCircle, XCircle, Pencil, Sparkles, Trash2 } from 'lucide-react';
 
 interface UnitCardProps {
   unit: PropertyUnit;
-  onEdit: (unit: PropertyUnit) => void;
+  /** Omitted for users who may not edit inventory. */
+  onEdit?: (unit: PropertyUnit) => void;
+  /** Omitted for users who may not delete inventory. Only offered for unbooked units. */
+  onDelete?: (unit: PropertyUnit) => void;
   onBook: (unit: PropertyUnit) => void;
 }
 
 /** Standalone-property card — villas, row houses, resale listings: each unit is its own listing, not part of a floor. */
-export function UnitCard({ unit, onEdit, onBook }: UnitCardProps) {
+export function UnitCard({ unit, onEdit, onDelete, onBook }: UnitCardProps) {
   const isBooked = unit.status === 'Booked';
 
   return (
@@ -71,16 +74,30 @@ export function UnitCard({ unit, onEdit, onBook }: UnitCardProps) {
             <span className="text-[11px] text-muted-foreground font-medium italic">Locked</span>
           ) : (
             <div className="flex items-center gap-1.5">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => onEdit(unit)}
-                className="h-7 px-2 text-xs border-border bg-background hover:bg-muted flex items-center gap-1"
-                title="Edit unit details"
-              >
-                <Pencil className="h-3 w-3" />
-                Edit
-              </Button>
+              {onEdit && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onEdit(unit)}
+                  className="h-7 px-2 text-xs border-border bg-background hover:bg-muted flex items-center gap-1"
+                  title="Edit unit details"
+                >
+                  <Pencil className="h-3 w-3" />
+                  Edit
+                </Button>
+              )}
+              {onDelete && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  onClick={() => onDelete(unit)}
+                  aria-label={`Delete unit ${unit.unit_number}`}
+                  title="Delete unit"
+                  className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              )}
               <Button
                 size="sm"
                 onClick={() => onBook(unit)}

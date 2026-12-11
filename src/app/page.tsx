@@ -129,7 +129,8 @@ export default function DashboardPage() {
     };
   }).filter((s) => s.count > 0);
 
-  const actionButtons = (
+  // The concurrency simulator makes real bookings, so it only runs on the demo store.
+  const actionButtons = crmService.isDemoMode() && (
     <Button
       variant="outline"
       size="sm"
@@ -633,7 +634,7 @@ export default function DashboardPage() {
       />
 
       <ConcurrencyTestModal
-        isOpen={isConcurrencyModalOpen}
+        isOpen={crmService.isDemoMode() && isConcurrencyModalOpen}
         onClose={() => setIsConcurrencyModalOpen(false)}
         onFinished={() => loadDashboard()}
       />

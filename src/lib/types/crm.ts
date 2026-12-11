@@ -127,6 +127,8 @@ export interface Project {
   property_type?: ProjectType | null;
   status: ProjectStatus;
   featured_image?: string | null;
+  /** First day of the month buyers can move in (YYYY-MM-DD). */
+  possession_date?: string | null;
   created_at: string;
   updated_at: string;
   buildings?: Building[];
