@@ -1,159 +1,116 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { crmService } from '@/lib/crm-service';
 import { siteAccountsService } from '@/lib/site-accounts-service';
 import { Profile } from '@/lib/types/crm';
 import { SiteAssignment } from '@/lib/types/site-accounts';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface SiteAssignmentManagerProps {
   siteId: string;
+  /** Called after someone is assigned or removed (the page header lists supervisors). */
+  onChanged?: () => void;
 }
 
-export function SiteAssignmentManager({ siteId }: SiteAssignmentManagerProps) {
-  const [assignments, setAssignments] = useState<SiteAssignment[]>([]);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [selectedUserId, setSelectedUserId] = useState('');
-  const [assigning, setAssigning] = useState(false);
-  const [removingId, setRemovingId] = useState<string | null>(null);
+function initials(name: string): string {
+  return name.split(/\s+/).filter(Boolean).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
+}
 
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const [assignmentList, profileList] = await Promise.all([
-        siteAccountsService.getSiteAssignments(siteId),
-        crmService.getAllProfiles(),
-      ]);
-      setAssignments(assignmentList);
-      setProfiles(profileList);
-    } finally {
-      setLoading(false);
-    }
-  };
+export function SiteAssignmentManager({ siteId, onChanged }: SiteAssignmentManagerProps) {
+  const [assignments, setAssignments] = useState<SiteAssignment[] | null>(null);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [tick, setTick] = useState(0);
+
+  const reload = useCallback(() => setTick((t) => t + 1), []);
 
   useEffect(() => {
-    loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [siteId]);
+    let cancelled = false;
+    Promise.all([siteAccountsService.getSiteAssignments(siteId), crmService.getAllProfiles()])
+      .then(([assignmentList, profileList]) => {
+        if (cancelled) return;
+        setAssignments(assignmentList);
+        setProfiles(profileList);
+      })
+      .catch(() => { if (!cancelled) toast.error('Assignments could not be loaded.'); });
+    return () => { cancelled = true; };
+  }, [siteId, tick]);
 
-  const profileById = (id: string) => profiles.find((p) => p.id === id);
-
-  const assignedSupervisors = assignments
-    .map((a) => profileById(a.user_id))
-    .filter((p): p is Profile => Boolean(p));
-
-  const assignedIds = new Set(assignments.map((a) => a.user_id));
-  const availableSupervisors = profiles.filter(
-    (p) => p.role === 'site_supervisor' && !assignedIds.has(p.id)
-  );
+  const assignedIds = new Set((assignments ?? []).map((a) => a.user_id));
+  const assigned = profiles.filter((p) => assignedIds.has(p.id));
+  const available = profiles.filter((p) => p.role === 'site_supervisor' && !assignedIds.has(p.id));
 
   const handleAssign = async () => {
-    if (!selectedUserId) return;
-    setAssigning(true);
+    if (!selectedUserId) {
+      toast.info('Choose a supervisor first.');
+      return;
+    }
+    const person = profiles.find((p) => p.id === selectedUserId);
+    setBusy(true);
     try {
       await siteAccountsService.assignUserToSite(siteId, selectedUserId);
-      toast.success('Supervisor assigned to site.');
+      toast.success(`${person?.full_name ?? 'Supervisor'} assigned to this site.`);
       setSelectedUserId('');
-      loadData();
+      onChanged?.();
+      reload();
     } catch {
-      toast.error('Failed to assign supervisor.');
+      toast.error('Failed to assign the supervisor.');
     } finally {
-      setAssigning(false);
+      setBusy(false);
     }
   };
 
-  const handleRemove = async (userId: string) => {
-    setRemovingId(userId);
+  const handleRemove = async (person: Profile) => {
+    setBusy(true);
     try {
-      await siteAccountsService.unassignUserFromSite(siteId, userId);
-      toast.success('Supervisor removed from site.');
-      loadData();
+      await siteAccountsService.unassignUserFromSite(siteId, person.id);
+      toast.success(`${person.full_name} removed from this site.`);
+      onChanged?.();
+      reload();
     } catch {
-      toast.error('Failed to remove supervisor.');
+      toast.error('Failed to remove the supervisor.');
     } finally {
-      setRemovingId(null);
+      setBusy(false);
     }
   };
 
   return (
-    <Card className="shadow-2xs">
-      <CardHeader className="pb-3 border-b border-border/60">
-        <CardTitle className="text-xs font-semibold uppercase tracking-wider text-primary">
-          Site Assignments
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="p-4 space-y-4">
-        {loading ? (
-          <p className="text-xs text-muted-foreground">Loading assignments...</p>
-        ) : assignedSupervisors.length === 0 ? (
-          <p className="text-xs text-muted-foreground italic">No supervisors assigned yet.</p>
+    <section aria-labelledby="ap" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <h3 id="ap" className="sa-h3">People assigned to this site</h3>
+      <p className="sa-note">Supervisors only see the sites they&apos;re assigned to. They never see payments or profit.</p>
+      <div className="sa-box">
+        {assignments === null ? (
+          <div style={{ padding: 14 }}><div className="sa-sk" style={{ width: '50%' }} /></div>
+        ) : assigned.length === 0 ? (
+          <div className="sa-muted" style={{ padding: 14, fontSize: 13, borderBottom: '1px solid var(--sa-line-2)' }}>
+            Nobody is assigned. Only admins and sales reps can see this site.
+          </div>
         ) : (
-          <div className="space-y-2">
-            {assignedSupervisors.map((p) => (
-              <div
-                key={p.id}
-                className="flex items-center justify-between gap-3 p-2 rounded-lg bg-muted/30"
-              >
-                <span className="text-xs font-medium text-foreground truncate">{p.full_name}</span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={removingId === p.id}
-                  onClick={() => handleRemove(p.id)}
-                  className="h-7 px-2 text-[11px] flex items-center gap-1"
-                >
-                  <X className="h-3 w-3" />
-                  Remove
-                </Button>
+          assigned.map((p) => (
+            <div key={p.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 14px', borderBottom: '1px solid var(--sa-line-2)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span aria-hidden="true" style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--sa-green-soft)', color: 'var(--sa-green-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600 }}>
+                  {initials(p.full_name || p.email)}
+                </span>
+                <div>
+                  <div style={{ fontSize: 14, fontWeight: 500 }}>{p.full_name || p.email}</div>
+                  <div className="sa-muted" style={{ fontSize: 12 }}>{p.role === 'site_supervisor' ? 'Site supervisor' : p.role === 'admin' ? 'Admin' : 'Sales rep'}</div>
+                </div>
               </div>
-            ))}
-          </div>
+              <button type="button" className="sa-btn" disabled={busy} onClick={() => handleRemove(p)}>Remove</button>
+            </div>
+          ))
         )}
-
-        <div className="pt-3 border-t border-border/60 flex items-end gap-2 flex-wrap">
-          <div className="flex-1 min-w-[160px]">
-            <Select value={selectedUserId} onValueChange={(val) => val && setSelectedUserId(val)}>
-              <SelectTrigger className="w-full h-8 text-xs bg-muted/30">
-                <SelectValue placeholder="Select supervisor to assign" />
-              </SelectTrigger>
-              <SelectContent>
-                {availableSupervisors.length === 0 ? (
-                  <div className="px-2 py-1.5 text-xs text-muted-foreground">
-                    No unassigned supervisors available.
-                  </div>
-                ) : (
-                  availableSupervisors.map((p) => (
-                    <SelectItem key={p.id} value={p.id} className="text-xs">
-                      {p.full_name}
-                    </SelectItem>
-                  ))
-                )}
-              </SelectContent>
-            </Select>
-          </div>
-          <Button
-            size="sm"
-            disabled={assigning || !selectedUserId}
-            onClick={handleAssign}
-            className="h-8 text-xs font-medium flex items-center gap-1.5"
-          >
-            <UserPlus className="h-3.5 w-3.5" />
-            Assign
-          </Button>
+        <div style={{ display: 'flex', gap: 8, padding: '12px 14px', flexWrap: 'wrap' }}>
+          <select className="sa-inp" style={{ flex: '1 1 180px', width: 'auto' }} aria-label="Supervisor to assign" value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)}>
+            <option value="">{available.length ? 'Choose a supervisor' : 'No unassigned supervisors'}</option>
+            {available.map((p) => <option key={p.id} value={p.id}>{p.full_name || p.email}</option>)}
+          </select>
+          <button type="button" className="sa-btn" disabled={busy} onClick={handleAssign}>Assign</button>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { Spinner } from '@/components/ui/skeleton';
 import React, { useState } from 'react';
 import { siteAccountsService } from '@/lib/site-accounts-service';
 import { ConstructionSite } from '@/lib/types/site-accounts';
@@ -94,7 +95,7 @@ export function CreateSiteDialog({ open, onOpenChange, onCreated }: CreateSiteDi
           </div>
           <DialogFooter>
             <Button type="submit" disabled={submitting} className="text-xs font-semibold">
-              {submitting ? 'Creating...' : 'Create Site'}
+              {submitting ? <><Spinner />Creating...</> : 'Create Site'}
             </Button>
           </DialogFooter>
         </form>

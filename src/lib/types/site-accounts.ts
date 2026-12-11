@@ -38,4 +38,8 @@ export interface ClientPayment {
 
 export interface SiteTotals {
   totalLabour: number; totalMaterial: number; totalExpenses: number; totalReceived: number; profitLoss: number;
+  /** Most recent entry date of any kind (from the site_totals view, migration 014). */
+  lastEntryDate?: string | null;
 }
+
+export type LedgerKind = 'material' | 'expense' | 'payment';
