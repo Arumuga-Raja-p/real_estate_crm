@@ -19,6 +19,7 @@ import {
   BarChart3,
   Wallet,
   ChevronDown,
+  ListChecks,
 } from 'lucide-react';
 import { crmService } from '@/lib/crm-service';
 import { Profile } from '@/lib/types/crm';
@@ -68,6 +69,7 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
 
   const navItems: NavItem[] = [
     { href: '/', label: 'Overview', icon: LayoutDashboard },
+    { href: '/today', label: "Today's Work", icon: ListChecks },
     { href: '/leads', label: 'Leads & Pipeline', icon: Users, badge: '7 Stages' },
     { href: '/calendar', label: 'Calendar', icon: CalendarDays },
     { href: '/properties', label: 'Inventory & Units', icon: Building2 },

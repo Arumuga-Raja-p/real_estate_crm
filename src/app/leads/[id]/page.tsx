@@ -221,33 +221,31 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     );
   }
 
-  const headerActions = (
-    <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-      <Link href="/leads">
-        <Button variant="outline" size="sm" className="h-8 text-xs flex items-center gap-1.5 whitespace-nowrap">
-          <ArrowLeft className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Back to Leads</span><span className="sm:hidden">Back</span>
-        </Button>
-      </Link>
-      {lead.stage !== 'Booked' && lead.stage !== 'Lost' && (
-        <Button
-          size="sm"
-          onClick={() => setIsBookingModalOpen(true)}
-          className="h-8 text-xs font-medium flex items-center gap-1.5 whitespace-nowrap"
-        >
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          Book Unit
-        </Button>
-      )}
-    </div>
-  );
-
   return (
     <DashboardShell
       title={`${lead.first_name} ${lead.last_name}`}
       subtitle={`Lead Profile • Registered ${new Date(lead.created_at).toLocaleDateString()}`}
-      actionButton={headerActions}
     >
       <div className="space-y-5 sm:space-y-6">
+        {/* Page Action Bar */}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <Link href="/leads">
+            <Button variant="outline" size="sm" className="h-9 rounded-full px-4 text-xs flex items-center gap-1.5 cursor-pointer">
+              <ArrowLeft className="h-3.5 w-3.5" /> Back to Leads
+            </Button>
+          </Link>
+          {lead.stage !== 'Booked' && lead.stage !== 'Lost' && (
+            <Button
+              size="sm"
+              onClick={() => setIsBookingModalOpen(true)}
+              className="h-9 rounded-full px-5 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Book Unit
+            </Button>
+          )}
+        </div>
+
         {/* Top Status Strip */}
         <div className="flex flex-col gap-3 p-4 rounded-lg bg-card border border-border shadow-2xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">

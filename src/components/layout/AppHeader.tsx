@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { ThemeToggle } from './ThemeToggle';
+import { TodayBriefDrawer } from './TodayBriefDrawer';
 
 interface AppHeaderProps {
   title?: string;
@@ -36,6 +37,29 @@ export function AppHeader({ title, subtitle, actionButton, onMenuClick }: AppHea
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [briefCounts, setBriefCounts] = useState({ followups: 0, leads: 0 });
+
+  useEffect(() => {
+    const loadCounts = async () => {
+      try {
+        const data = await crmService.getTodayBrief();
+        setBriefCounts({
+          followups: data.todayFollowUps.length,
+          leads: data.todayLeads.length,
+        });
+      } catch {
+        // ignore background header count error
+      }
+    };
+    void loadCounts();
+    window.addEventListener('crm-brief-updated', loadCounts);
+    window.addEventListener('crm-user-changed', loadCounts);
+    return () => {
+      window.removeEventListener('crm-brief-updated', loadCounts);
+      window.removeEventListener('crm-user-changed', loadCounts);
+    };
+  }, []);
 
   useEffect(() => {
     void Promise.resolve().then(() => setCurrentUser(crmService.getCurrentUser()));
@@ -126,6 +150,22 @@ export function AppHeader({ title, subtitle, actionButton, onMenuClick }: AppHea
           <kbd className="pointer-events-none h-5 select-none items-center gap-1 rounded-full bg-card px-2 font-mono text-[10px] font-medium text-muted-foreground flex shadow-2xs">
             ⌘K
           </kbd>
+        </button>
+
+        {/* Global Today's Brief Pill */}
+        <button
+          type="button"
+          onClick={() => setBriefOpen(true)}
+          className="hidden sm:inline-flex items-center gap-2 h-9 px-3.5 rounded-full bg-gradient-to-b from-emerald-500 to-emerald-600 text-white text-xs font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_3px_0_0_#047857,0_6px_14px_-3px_rgba(16,185,129,0.35)] hover:-translate-y-0.5 active:translate-y-[2px] active:shadow-[0_1px_0_0_#047857] transition-all cursor-pointer whitespace-nowrap"
+          title="Open Today's Follow-Ups & New Leads"
+        >
+          <span className="relative flex h-2 w-2 shrink-0">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
+          </span>
+          <span>
+            Today: {briefCounts.followups} Follow-up{briefCounts.followups === 1 ? '' : 's'} · {briefCounts.leads} Lead{briefCounts.leads === 1 ? '' : 's'}
+          </span>
         </button>
 
         {/* Active Role & Profile Indicator */}
@@ -249,6 +289,7 @@ export function AppHeader({ title, subtitle, actionButton, onMenuClick }: AppHea
         </motion.div>
       )}
     </AnimatePresence>
+    <TodayBriefDrawer open={briefOpen} onClose={() => setBriefOpen(false)} />
     </>
   );
 }

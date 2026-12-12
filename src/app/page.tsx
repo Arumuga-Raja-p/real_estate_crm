@@ -14,6 +14,7 @@ import { ConcurrencyTestModal } from '@/components/properties/ConcurrencyTestMod
 import { StageBadge } from '@/components/leads/StageBadge';
 import { Count } from '@/components/dashboard/Count';
 import { LeadThroughputChart, ThroughputPoint } from '@/components/dashboard/LeadThroughputChart';
+import { TodaysGameplan } from '@/components/dashboard/TodaysGameplan';
 import { Sparkline } from '@/components/dashboard/Sparkline';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -531,106 +532,31 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Scheduled Follow-ups Table / Action Center */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, ease: EXPO, delay: 0.32 }}
-        >
-        <Card className="shadow-2xs rounded-[22px]">
-          <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <div>
-              <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-amber-600" />
-                Scheduled Client Follow-Ups
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Appointments, follow-up calls, and site visits scheduled by sales employees.
-              </CardDescription>
-            </div>
-            <Badge variant="outline" className="text-xs border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
-              {metrics.upcomingFollowUps.length} Pending Actions
-            </Badge>
-          </CardHeader>
-          <CardContent className="p-0">
-            {metrics.upcomingFollowUps.length === 0 ? (
-              <p className="p-6 text-xs text-muted-foreground italic text-center">
-                No upcoming follow-ups scheduled.
-              </p>
-            ) : (
-              <div className="divide-y divide-border/60">
-                {(
-                  [
-                    { key: 'overdue', label: 'Overdue', items: followUpBuckets.overdue, dueClass: 'text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800' },
-                    { key: 'today', label: 'Today', items: followUpBuckets.today, dueClass: 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800' },
-                    { key: 'upcoming', label: 'Upcoming', items: followUpBuckets.upcoming, dueClass: 'text-muted-foreground bg-muted border-border' },
-                  ] as const
-                )
-                  .filter((bucket) => bucket.items.length > 0)
-                  .map((bucket) => (
-                    <div key={bucket.key}>
-                      <div className="px-4 pt-3 pb-1.5 text-[11px] font-bold text-muted-foreground flex items-center gap-2">
-                        {bucket.label}
-                        <Badge variant="outline" className="text-[10px] font-semibold">
-                          {bucket.items.length}
-                        </Badge>
-                      </div>
-                      {bucket.items.map((item) => (
-                        <div
-                          key={item.id}
-                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-muted/30 transition-colors"
-                        >
-                          <div className="space-y-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              {item.lead ? (
-                                <Link
-                                  href={`/leads/${item.lead.id}`}
-                                  className="font-bold text-xs text-foreground hover:text-primary transition"
-                                >
-                                  {item.lead.first_name} {item.lead.last_name}
-                                </Link>
-                              ) : (
-                                <span className="font-bold text-xs text-foreground">Prospect</span>
-                              )}
-                              {item.lead?.stage && <StageBadge stage={item.lead.stage} />}
-                            </div>
-                            <p className="text-xs text-muted-foreground line-clamp-1">{item.note}</p>
-                          </div>
-
-                          <div className="flex items-center gap-3 shrink-0">
-                            <span className={`text-[11px] font-medium px-2 py-0.5 rounded border ${bucket.dueClass}`}>
-                              Due: {item.follow_up_date ? new Date(item.follow_up_date).toLocaleDateString() : 'Today'}
-                            </span>
-                            {item.lead && (
-                              <Link href={`/leads/${item.lead.id}`}>
-                                <Button variant="ghost" size="sm" className="h-7 text-xs flex items-center gap-1">
-                                  Details <ChevronRight className="h-3 w-3" />
-                                </Button>
-                              </Link>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-        </motion.div>
+        {/* Today's Gameplan: Follow-Ups Timeline + Leads Added Today */}
+        <TodaysGameplan
+          upcomingFollowUps={metrics.upcomingFollowUps}
+          onAddLead={() => setIsLeadModalOpen(true)}
+          onRefreshDashboard={() => void loadDashboard()}
+        />
       </div>
 
       {/* Modals */}
       <LeadModal
         isOpen={isLeadModalOpen}
         onClose={() => setIsLeadModalOpen(false)}
-        onSuccess={() => loadDashboard()}
+        onSuccess={() => {
+          void loadDashboard();
+          window.dispatchEvent(new CustomEvent('crm-brief-updated'));
+        }}
       />
 
       <BookingModal
         isOpen={isBookingModalOpen}
         onClose={() => setIsBookingModalOpen(false)}
-        onBookingSuccess={() => loadDashboard()}
+        onBookingSuccess={() => {
+          void loadDashboard();
+          window.dispatchEvent(new CustomEvent('crm-brief-updated'));
+        }}
       />
 
       <ConcurrencyTestModal

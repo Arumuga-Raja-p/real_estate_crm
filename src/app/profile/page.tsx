@@ -23,6 +23,9 @@ import {
   Briefcase,
   Calendar,
   Sparkles,
+  Lock,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -42,6 +45,10 @@ export default function ProfilePage() {
   const [avatarUrl, setAvatarUrl] = useState('');
   const [customAvatarInput, setCustomAvatarInput] = useState('');
   const [saving, setSaving] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const [stats, setStats] = useState({ assignedLeads: 0, closedBookings: 0 });
 
   useEffect(() => {
@@ -288,6 +295,103 @@ export default function ProfilePage() {
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 {saving ? <><Spinner />Saving...</> : 'Save Profile Changes'}
+              </Button>
+            </CardFooter>
+          </Card>
+        </form>
+
+        {/* Security / Change Password Card */}
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (newPassword.length < 6) {
+              toast.error('Password must be at least 6 characters.');
+              return;
+            }
+            if (newPassword !== confirmPassword) {
+              toast.error('Passwords do not match.');
+              return;
+            }
+            setChangingPassword(true);
+            try {
+              await crmService.changePassword(newPassword);
+              toast.success('Password updated successfully!');
+              setNewPassword('');
+              setConfirmPassword('');
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : 'Failed to update password.');
+            } finally {
+              setChangingPassword(false);
+            }
+          }}
+        >
+          <Card className="rounded-[22px]">
+            <CardHeader className="pb-3 border-b border-border/50">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                    <Lock className="h-4 w-4 text-emerald-500" />
+                    Security &amp; Password
+                  </CardTitle>
+                  <CardDescription className="text-xs mt-0.5">
+                    Replace your temporary password with a personal password.
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => setShowPasswords((v) => !v)}
+                  aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'}
+                  className="rounded-full cursor-pointer"
+                >
+                  {showPasswords ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="p-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="newPassword" className="text-xs font-semibold">
+                    New Password *
+                  </Label>
+                  <Input
+                    id="newPassword"
+                    type={showPasswords ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Minimum 6 characters"
+                    className="text-xs bg-muted/30"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="confirmPassword" className="text-xs font-semibold">
+                    Confirm New Password *
+                  </Label>
+                  <Input
+                    id="confirmPassword"
+                    type={showPasswords ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="text-xs bg-muted/30"
+                  />
+                </div>
+              </div>
+            </CardContent>
+            <CardFooter className="border-t border-border/50 py-3 px-6 flex justify-end bg-muted/10">
+              <Button
+                type="submit"
+                disabled={changingPassword}
+                size="sm"
+                className="text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                {changingPassword ? <><Spinner />Updating...</> : 'Update Password'}
               </Button>
             </CardFooter>
           </Card>

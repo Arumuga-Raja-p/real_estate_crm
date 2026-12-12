@@ -204,6 +204,16 @@ export const crmService = {
     crmStore.persist();
   },
 
+  async changePassword(newPassword: string): Promise<void> {
+    const supabase = createClient();
+    if (supabase) {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw new Error(error.message);
+      return;
+    }
+    // Demo mode: no live Supabase Auth session, simulate success.
+  },
+
   async getAllProfiles(): Promise<Profile[]> {
     const supabase = createClient();
     if (supabase) {
@@ -1908,6 +1918,96 @@ export const crmService = {
       recentBookings: activeBookings.slice(0, 5),
       upcomingFollowUps: upcomingFollowUps.slice(0, 6),
     };
+  },
+
+  async getTodayBrief(): Promise<{
+    todayFollowUps: (LeadNote & { lead?: Lead })[];
+    overdueFollowUps: (LeadNote & { lead?: Lead })[];
+    completedTodayCount: number;
+    todayLeads: Lead[];
+  }> {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const endOfToday = startOfToday + 24 * 3600 * 1000 - 1;
+    const currentUser = this.getCurrentUser();
+    const isRepOnly = currentUser?.role === 'sales_rep';
+
+    const supabase = createClient();
+    if (supabase) {
+      try {
+        const [{ data: notesData }, leads] = await Promise.all([
+          supabase
+            .from('lead_notes')
+            .select('*, lead:leads!inner(*, assigned_profile:profiles!assigned_to(*))')
+            .not('follow_up_date', 'is', null)
+            .lte('follow_up_date', new Date(endOfToday).toISOString())
+            .order('follow_up_date', { ascending: true }),
+          this.getLeads(),
+        ]);
+
+        const rawNotes = ((notesData || []) as (LeadNote & { lead?: Lead })[]).filter(
+          (n) => !isRepOnly || n.lead?.assigned_to === currentUser?.id
+        );
+
+        const todayFollowUps = rawNotes.filter((n) => {
+          const t = new Date(n.follow_up_date!).getTime();
+          return !n.is_completed && n.follow_up_status !== 'Completed' && n.follow_up_status !== 'Cancelled' && t >= startOfToday && t <= endOfToday;
+        });
+
+        const completedTodayCount = rawNotes.filter((n) => {
+          const t = new Date(n.follow_up_date!).getTime();
+          return (n.is_completed || n.follow_up_status === 'Completed') && t >= startOfToday && t <= endOfToday;
+        }).length;
+
+        const overdueFollowUps = rawNotes.filter((n) => {
+          const t = new Date(n.follow_up_date!).getTime();
+          return !n.is_completed && n.follow_up_status !== 'Completed' && n.follow_up_status !== 'Cancelled' && t < startOfToday;
+        });
+
+        const todayLeads = leads.filter((l) => {
+          if (isRepOnly && l.assigned_to !== currentUser?.id) return false;
+          const t = new Date(l.created_at).getTime();
+          return t >= startOfToday && t <= endOfToday;
+        });
+
+        return { todayFollowUps, overdueFollowUps, completedTodayCount, todayLeads };
+      } catch {
+        // Fallback to mock store below
+      }
+    }
+
+    crmStore.init();
+    const leads = await this.getLeads();
+    const notesWithLead = crmStore.notes
+      .filter((n) => n.follow_up_date)
+      .map((n) => ({
+        ...n,
+        lead: crmStore.leads.find((l) => l.id === n.lead_id),
+      }))
+      .filter((n) => !isRepOnly || n.lead?.assigned_to === currentUser?.id)
+      .sort((a, b) => new Date(a.follow_up_date!).getTime() - new Date(b.follow_up_date!).getTime());
+
+    const todayFollowUps = notesWithLead.filter((n) => {
+      const t = new Date(n.follow_up_date!).getTime();
+      return !n.is_completed && n.follow_up_status !== 'Completed' && n.follow_up_status !== 'Cancelled' && t >= startOfToday && t <= endOfToday;
+    });
+
+    const completedTodayCount = notesWithLead.filter((n) => {
+      const t = new Date(n.follow_up_date!).getTime();
+      return (n.is_completed || n.follow_up_status === 'Completed') && t >= startOfToday && t <= endOfToday;
+    }).length;
+
+    const overdueFollowUps = notesWithLead.filter((n) => {
+      const t = new Date(n.follow_up_date!).getTime();
+      return !n.is_completed && n.follow_up_status !== 'Completed' && n.follow_up_status !== 'Cancelled' && t < startOfToday;
+    });
+
+    const todayLeads = leads.filter((l) => {
+      const t = new Date(l.created_at).getTime();
+      return t >= startOfToday && t <= endOfToday;
+    });
+
+    return { todayFollowUps, overdueFollowUps, completedTodayCount, todayLeads };
   },
 
   resetDemo() {
