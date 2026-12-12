@@ -1,13 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Lead, LeadStage, LEAD_STAGES } from '@/lib/types/crm';
+import { getStageColor } from '@/lib/stage-colors';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Phone, Mail, DollarSign, User, ArrowRight, CheckCircle2, GripVertical } from 'lucide-react';
+import { Phone, Mail, IndianRupee, User, ArrowRight, CheckCircle2, GripVertical, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { useWheelScrollX } from '@/lib/use-wheel-scroll-x';
 
 interface LeadKanbanProps {
   leads: Lead[];
@@ -15,26 +17,98 @@ interface LeadKanbanProps {
   onBookLead: (lead: Lead) => void;
 }
 
+const AUTO_SCROLL_EDGE = 160;
+const AUTO_SCROLL_MAX_SPEED = 28;
+
 export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps) {
   const [draggedLeadId, setDraggedLeadId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<LeadStage | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const pointerX = useRef<number | null>(null);
+  const autoScrollTimer = useRef<number | null>(null);
+
+  // A mouse wheel moves the board sideways (touchpads already can).
+  useWheelScrollX(scrollContainerRef);
 
   const getLeadsByStage = (stage: LeadStage) => leads.filter((l) => l.stage === stage);
 
+  useEffect(() => {
+    return () => {
+      if (autoScrollTimer.current !== null) {
+        window.clearInterval(autoScrollTimer.current);
+        autoScrollTimer.current = null;
+      }
+    };
+  }, []);
+
+  const stopAutoScroll = () => {
+    if (autoScrollTimer.current !== null) {
+      window.clearInterval(autoScrollTimer.current);
+      autoScrollTimer.current = null;
+    }
+    pointerX.current = null;
+  };
+
+  const tickAutoScroll = () => {
+    const el = scrollContainerRef.current;
+    const x = pointerX.current;
+    if (!el || x === null) return;
+
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 0) return;
+
+    const rect = el.getBoundingClientRect();
+
+    let delta = 0;
+    if (x < rect.left + AUTO_SCROLL_EDGE) {
+      const intensity = Math.min((rect.left + AUTO_SCROLL_EDGE - x) / AUTO_SCROLL_EDGE, 1);
+      delta = -Math.ceil(intensity * AUTO_SCROLL_MAX_SPEED);
+    } else if (x > rect.right - AUTO_SCROLL_EDGE) {
+      const intensity = Math.min((x - (rect.right - AUTO_SCROLL_EDGE)) / AUTO_SCROLL_EDGE, 1);
+      delta = Math.ceil(intensity * AUTO_SCROLL_MAX_SPEED);
+    }
+
+    if (delta !== 0) {
+      el.scrollLeft = Math.min(Math.max(el.scrollLeft + delta, 0), maxScroll);
+    }
+  };
+
+  // A timer (not dragover) drives the scroll, so it keeps moving even when the
+  // browser stops firing drag events or scroll-snap interferes.
+  const startAutoScroll = () => {
+    if (autoScrollTimer.current !== null) return;
+    autoScrollTimer.current = window.setInterval(tickAutoScroll, 16);
+    tickAutoScroll();
+  };
+
+  const updatePointer = (clientX: number) => {
+    pointerX.current = clientX;
+  };
+
   const handleDragStart = (e: React.DragEvent, lead: Lead) => {
+    // Booked leads are view-only: they can only be released from the Bookings page.
+    if (lead.stage === 'Booked') {
+      e.preventDefault();
+      return;
+    }
     e.dataTransfer.setData('text/plain', lead.id);
     e.dataTransfer.effectAllowed = 'move';
+    updatePointer(e.clientX);
+    startAutoScroll();
     setDraggedLeadId(lead.id);
   };
 
   const handleDragEnd = () => {
+    stopAutoScroll();
     setDraggedLeadId(null);
     setDragOverStage(null);
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
+  const handleColumnDragOver = (e: React.DragEvent, stage: LeadStage) => {
     e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
+    updatePointer(e.clientX);
+    // Booked is read-only, so show the "not allowed" cursor over it.
+    e.dataTransfer.dropEffect = stage === 'Booked' ? 'none' : 'move';
   };
 
   const handleDragEnter = (stage: LeadStage) => {
@@ -51,7 +125,17 @@ export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps
 
   const handleDrop = (e: React.DragEvent, targetStage: LeadStage) => {
     e.preventDefault();
+    stopAutoScroll();
     setDragOverStage(null);
+
+    if (targetStage === 'Booked') {
+      toast.info('Booked column is view-only. Use the Book button on a lead to book a unit.', {
+        duration: 3500,
+      });
+      setDraggedLeadId(null);
+      return;
+    }
+
     const leadId = e.dataTransfer.getData('text/plain') || draggedLeadId;
     if (!leadId) return;
 
@@ -66,40 +150,39 @@ export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps
   };
 
   return (
-    <div className="flex gap-3 sm:gap-4 overflow-x-auto pb-6 pt-2 snap-x snap-mandatory select-none -mx-4 px-4 sm:mx-0 sm:px-1">
+    <div
+      ref={scrollContainerRef}
+      onDragOver={(e) => updatePointer(e.clientX)}
+      onDrop={() => stopAutoScroll()}
+      className={`flex gap-3 sm:gap-4 overflow-x-auto pb-6 pt-2 select-none -mx-4 px-4 sm:mx-0 sm:px-1 ${
+        draggedLeadId ? 'cursor-grabbing' : ''
+      }`}
+    >
       {LEAD_STAGES.map((stage) => {
         const stageLeads = getLeadsByStage(stage);
         const isBooked = stage === 'Booked';
         const isLost = stage === 'Lost';
-        const isOver = dragOverStage === stage;
+        const isOver = dragOverStage === stage && !isBooked;
 
         return (
           <div
             key={stage}
-            onDragOver={handleDragOver}
+            onDragOver={(e) => handleColumnDragOver(e, stage)}
             onDragEnter={() => handleDragEnter(stage)}
             onDragLeave={(e) => handleDragLeave(e, stage)}
             onDrop={(e) => handleDrop(e, stage)}
             className={`flex-shrink-0 w-[85vw] max-w-80 sm:w-80 rounded-xl border-2 p-3 flex flex-col snap-start transition-all duration-200 ${
               isOver
                 ? 'bg-primary/5 border-primary ring-2 ring-primary/30 scale-[1.01]'
+                : isBooked && draggedLeadId
+                ? 'bg-muted/20 border-border opacity-70'
                 : 'bg-muted/40 border-border'
             }`}
           >
             {/* Stage Column Header */}
             <div className="flex items-center justify-between pb-3 mb-2 border-b border-border/60">
               <div className="flex items-center gap-2">
-                <span
-                  className={`h-2.5 w-2.5 rounded-full ${
-                    isBooked
-                      ? 'bg-emerald-500'
-                      : isLost
-                      ? 'bg-muted-foreground'
-                      : stage === 'Interested'
-                      ? 'bg-amber-500'
-                      : 'bg-primary'
-                  }`}
-                />
+                <span className={`h-2.5 w-2.5 rounded-full ${getStageColor(stage).dot}`} />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">
                   {stage}
                 </h3>
@@ -118,9 +201,14 @@ export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps
                 Drop to move to {stage}
               </div>
             )}
+            {isBooked && draggedLeadId && (
+              <div className="mb-2 py-1.5 px-3 rounded-lg border border-dashed border-border bg-muted/60 text-center text-[11px] text-muted-foreground font-medium">
+                View only — use the Book button
+              </div>
+            )}
 
             {/* Cards List */}
-            <div className="space-y-2.5 flex-1 overflow-y-auto max-h-[60vh] sm:max-h-[calc(100vh-280px)] pr-1 sm:pr-2.5">
+            <div className="space-y-2.5 flex-1 overflow-y-auto no-scrollbar max-h-[60vh] sm:max-h-[calc(100vh-280px)] pr-1 sm:pr-2.5">
               {stageLeads.length === 0 ? (
                 <div className="py-12 text-center text-xs text-muted-foreground italic border border-dashed border-border/60 rounded-lg">
                   Drag leads here
@@ -132,18 +220,28 @@ export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps
                   return (
                     <Card
                       key={lead.id}
-                      draggable={true}
+                      draggable={stage !== 'Booked'}
                       onDragStart={(e) => handleDragStart(e, lead)}
+                      onDrag={(e) => updatePointer(e.clientX)}
                       onDragEnd={handleDragEnd}
-                      className={`border-border/80 shadow-2xs hover:shadow-sm transition-all duration-150 bg-card group cursor-grab active:cursor-grabbing relative ${
-                        isDragging ? 'opacity-40 ring-2 ring-primary scale-[0.98]' : ''
-                      }`}
+                      title={
+                        stage === 'Booked'
+                          ? 'Booked leads are view-only. Cancel the booking from the Bookings page to release the unit.'
+                          : undefined
+                      }
+                      className={`border-border/80 shadow-card transition-all duration-200 bg-card group relative ${
+                        isBooked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing hover:shadow-card-hover hover:-translate-y-0.5'
+                      } ${isDragging ? 'opacity-40 ring-2 ring-primary scale-[0.98]' : ''}`}
                     >
                       <CardContent className="p-3.5 space-y-2.5">
                         {/* Drag Handle & Lead Title */}
                         <div className="flex items-start justify-between gap-1">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <GripVertical className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0 group-hover:text-muted-foreground transition-colors" />
+                            {isBooked ? (
+                              <Lock className="h-3.5 w-3.5 text-muted-foreground/50 shrink-0" />
+                            ) : (
+                              <GripVertical className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0 group-hover:text-muted-foreground transition-colors" />
+                            )}
                             <Link
                               href={`/leads/${lead.id}`}
                               className="font-semibold text-sm text-foreground hover:text-primary transition truncate"
@@ -174,10 +272,10 @@ export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps
                             </div>
                           )}
                           <div className="flex items-center gap-1.5 text-foreground font-medium pt-1">
-                            <DollarSign className="h-3 w-3 shrink-0 text-emerald-600" />
+                            <IndianRupee className="h-3 w-3 shrink-0 text-success" />
                             <span>
-                              ${(lead.budget_min / 1000).toFixed(0)}k - $
-                              {(lead.budget_max / 1000).toFixed(0)}k
+                              ₹{lead.budget_min.toLocaleString('en-IN')} - ₹
+                              {lead.budget_max.toLocaleString('en-IN')}
                             </span>
                           </div>
                         </div>
@@ -207,9 +305,9 @@ export function LeadKanban({ leads, onStageChange, onBookLead }: LeadKanbanProps
                                 size="sm"
                                 variant="outline"
                                 onClick={() => onBookLead(lead)}
-                                className="h-7 text-[11px] px-2 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950"
+                                className="h-7 text-[11px] px-2 text-success border-success/30 hover:bg-success/10"
                               >
-                                <CheckCircle2 className="h-3 w-3 mr-1 text-emerald-600" />
+                                <CheckCircle2 className="h-3 w-3 mr-1 text-success" />
                                 Book
                               </Button>
                             )}

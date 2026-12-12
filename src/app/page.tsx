@@ -1,13 +1,21 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { startOfWeek, endOfWeek, subWeeks, format, isWithinInterval } from 'date-fns';
 import { DashboardMetrics, LEAD_STAGES, LeadStage } from '@/lib/types/crm';
+import { getStageColor } from '@/lib/stage-colors';
 import { crmService } from '@/lib/crm-service';
 import { DashboardShell } from '@/components/layout/DashboardShell';
+import { DashboardSkeleton } from '@/components/common/MotionPrimitives';
 import { BookingModal } from '@/components/bookings/BookingModal';
 import { LeadModal } from '@/components/leads/LeadModal';
 import { ConcurrencyTestModal } from '@/components/properties/ConcurrencyTestModal';
 import { StageBadge } from '@/components/leads/StageBadge';
+import { Count } from '@/components/dashboard/Count';
+import { LeadThroughputChart, ThroughputPoint } from '@/components/dashboard/LeadThroughputChart';
+import { TodaysGameplan } from '@/components/dashboard/TodaysGameplan';
+import { Sparkline } from '@/components/dashboard/Sparkline';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -16,7 +24,7 @@ import {
   Users,
   Building2,
   Calendar,
-  DollarSign,
+  IndianRupee,
   Clock,
   Plus,
   ArrowUpRight,
@@ -27,18 +35,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 
-const STAGE_CONFIG: Record<
-  LeadStage,
-  { stroke: string; bg: string; text: string; label: string }
-> = {
-  New: { stroke: '#3b82f6', bg: 'bg-blue-500', text: 'text-blue-500', label: 'New' },
-  Contacted: { stroke: '#6366f1', bg: 'bg-indigo-500', text: 'text-indigo-500', label: 'Contacted' },
-  'Site Visit': { stroke: '#8b5cf6', bg: 'bg-purple-500', text: 'text-purple-500', label: 'Site Visit' },
-  Interested: { stroke: '#f59e0b', bg: 'bg-amber-500', text: 'text-amber-500', label: 'Interested' },
-  Negotiation: { stroke: '#f97316', bg: 'bg-orange-500', text: 'text-orange-500', label: 'Negotiation' },
-  Booked: { stroke: '#10b981', bg: 'bg-emerald-500', text: 'text-emerald-500', label: 'Booked' },
-  Lost: { stroke: '#94a3b8', bg: 'bg-slate-400', text: 'text-slate-400', label: 'Lost' },
-};
+const EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export default function DashboardPage() {
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
@@ -46,10 +43,29 @@ export default function DashboardPage() {
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [isConcurrencyModalOpen, setIsConcurrencyModalOpen] = useState(false);
   const [selectedPipelineStage, setSelectedPipelineStage] = useState<LeadStage>('New');
+  const [throughput, setThroughput] = useState<ThroughputPoint[]>([]);
 
   const loadDashboard = useCallback(async () => {
-    const data = await crmService.getDashboardMetrics();
+    const [data, leads, bookings] = await Promise.all([
+      crmService.getDashboardMetrics(),
+      crmService.getLeads(),
+      crmService.getBookings(),
+    ]);
     setMetrics(data);
+
+    const weeks: ThroughputPoint[] = [];
+    for (let i = 7; i >= 0; i--) {
+      const weekStart = startOfWeek(subWeeks(new Date(), i), { weekStartsOn: 1 });
+      const weekEnd = endOfWeek(weekStart, { weekStartsOn: 1 });
+      const opened = leads.filter((l) =>
+        isWithinInterval(new Date(l.created_at), { start: weekStart, end: weekEnd })
+      ).length;
+      const completed = bookings.filter((b) =>
+        isWithinInterval(new Date(b.booking_date || b.created_at), { start: weekStart, end: weekEnd })
+      ).length;
+      weeks.push({ label: format(weekStart, 'MMM d'), opened, completed });
+    }
+    setThroughput(weeks);
   }, []);
 
   useEffect(() => {
@@ -66,10 +82,8 @@ export default function DashboardPage() {
 
   if (!metrics) {
     return (
-      <DashboardShell>
-        <div className="flex items-center justify-center h-64">
-          <p className="text-muted-foreground text-sm">Loading dashboard analytics...</p>
-        </div>
+      <DashboardShell title="Dashboard Overview">
+        <DashboardSkeleton />
       </DashboardShell>
     );
   }
@@ -79,10 +93,25 @@ export default function DashboardPage() {
     metrics.totalLeads > 0
       ? ((metrics.bookedLeads / metrics.totalLeads) * 100).toFixed(1)
       : '0';
-  const selectedStageCount = metrics.leadsByStage[selectedPipelineStage] || 0;
-  const selectedStagePercentage =
-    metrics.totalLeads > 0 ? (selectedStageCount / metrics.totalLeads) * 100 : 0;
-  const peakStageCount = Math.max(...LEAD_STAGES.map((stage) => metrics.leadsByStage[stage] || 0), 1);
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todayEnd = new Date(todayStart);
+  todayEnd.setHours(23, 59, 59, 999);
+
+  const followUpBuckets = {
+    overdue: metrics.upcomingFollowUps.filter(
+      (item) => item.follow_up_date && new Date(item.follow_up_date).getTime() < todayStart.getTime()
+    ),
+    today: metrics.upcomingFollowUps.filter(
+      (item) =>
+        item.follow_up_date &&
+        new Date(item.follow_up_date).getTime() >= todayStart.getTime() &&
+        new Date(item.follow_up_date).getTime() <= todayEnd.getTime()
+    ),
+    upcoming: metrics.upcomingFollowUps.filter(
+      (item) => item.follow_up_date && new Date(item.follow_up_date).getTime() > todayEnd.getTime()
+    ),
+  };
 
   let accumulatedPercentage = 0;
   const pieSlices = LEAD_STAGES.map((stage) => {
@@ -97,11 +126,12 @@ export default function DashboardPage() {
       percentage,
       strokeDasharray,
       strokeDashoffset,
-      config: STAGE_CONFIG[stage],
+      config: getStageColor(stage),
     };
   }).filter((s) => s.count > 0);
 
-  const actionButtons = (
+  // The concurrency simulator makes real bookings, so it only runs on the demo store.
+  const actionButtons = crmService.isDemoMode() && (
     <Button
       variant="outline"
       size="sm"
@@ -131,18 +161,18 @@ export default function DashboardPage() {
           </div>
 
           {/* Action Buttons: Add Lead & Book Unit */}
-          <div className="flex items-center gap-2.5 shrink-0 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-3 shrink-0 flex-wrap sm:flex-nowrap">
             <Button
               variant="outline"
               onClick={() => setIsLeadModalOpen(true)}
-              className="h-10 rounded-full px-4 sm:px-5 text-sm font-medium flex-1 sm:flex-none items-center justify-center gap-2 shadow-2xs hover:bg-muted cursor-pointer transition-colors flex"
+              className="h-10 rounded-full px-4 sm:px-5 text-sm font-medium flex-1 sm:flex-none items-center justify-center gap-2 cursor-pointer flex"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               Add Lead
             </Button>
             <Button
               onClick={() => setIsBookingModalOpen(true)}
-              className="h-10 rounded-full px-4 sm:px-5 text-sm font-semibold bg-primary hover:bg-primary/90 text-primary-foreground flex-1 sm:flex-none items-center justify-center gap-2 shadow-xs cursor-pointer transition-colors flex"
+              className="h-10 rounded-full px-5 sm:px-6 text-sm font-semibold flex-1 sm:flex-none items-center justify-center gap-2 cursor-pointer flex"
             >
               <Sparkles className="h-4 w-4" />
               Book Unit
@@ -150,236 +180,182 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* 4 Signature shadcn Metric Cards */}
+        {/* Today's Focus Smart Onboarding Strip */}
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, ease: EXPO }}
+          className="rounded-2xl bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent ring-1 ring-emerald-500/20 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm">
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
+              <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+            </span>
+            <span className="font-medium text-foreground">
+              Today&apos;s Focus:{' '}
+              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                {metrics.followUpsToday} follow-up{metrics.followUpsToday === 1 ? '' : 's'} due
+              </span>
+              {' · '}
+              <span className="text-muted-foreground">
+                {metrics.availableUnits} units ready for booking
+              </span>
+            </span>
+          </div>
+          <Link
+            href="/leads"
+            className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+          >
+            Open 7-Stage Pipeline <ChevronRight className="h-3.5 w-3.5" />
+          </Link>
+        </motion.div>
+
+        {/* 4 Signature Elevated Metric Cards */}
         <div className="grid gap-3 sm:gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
-          {/* Total Revenue */}
-          <Card className="shadow-xs border-border/60">
+          {/* Total Revenue — Signature Emerald Hero Card */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.02 }}
+            whileHover={{ y: -4, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="border-0 ring-0 bg-gradient-to-br from-emerald-500 to-emerald-700 text-white rounded-[20px] shadow-glow-primary">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Total Closed Revenue
+              <CardTitle className="text-[11px] font-semibold text-emerald-50/85">
+                Total closed revenue
               </CardTitle>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">
-                <DollarSign className="h-4 w-4 text-foreground" />
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 backdrop-blur-xs text-white">
+                <IndianRupee className="h-4 w-4" />
               </span>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-foreground">
-                ${(metrics.totalRevenue / 1000).toFixed(0)}k
+              <div className="flex items-end justify-between gap-2">
+                <div className="text-2xl font-bold text-white">
+                  <Count value={metrics.totalRevenue} format={(n) => `₹${Math.round(n).toLocaleString('en-IN')}`} duration={1.1} delay={0.15} />
+                </div>
+                {throughput.length > 1 && (
+                  <Sparkline data={throughput.map((w) => w.completed)} strokeColor="white" className="shrink-0 mb-0.5" />
+                )}
               </div>
-              <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
-                <span className="text-emerald-600 font-semibold inline-flex items-center">
+              <p className="text-xs text-emerald-50/85 mt-1 flex items-center gap-1">
+                <span className="bg-white/20 text-white px-1.5 py-0.5 rounded-full font-semibold inline-flex items-center text-[11px]">
                   <TrendingUp className="h-3 w-3 mr-0.5" /> {conversionRate}%
                 </span>{' '}
-                overall pipeline conversion
+                pipeline conversion
               </p>
             </CardContent>
           </Card>
+          </motion.div>
 
           {/* Active Leads */}
-          <Card className="shadow-xs border-transparent bg-primary text-primary-foreground">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.1 }}
+            whileHover={{ y: -4, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Active Inquiries
+              <CardTitle className="text-[11px] font-semibold text-muted-foreground">
+                Active inquiries
               </CardTitle>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-foreground text-primary">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
                 <Users className="h-4 w-4" />
               </span>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-primary-foreground">
-                {metrics.activeLeads} Leads
+              <div className="flex items-end justify-between gap-2">
+                <div className="text-2xl font-bold text-foreground">
+                  <Count value={metrics.activeLeads} format={(n) => `${Math.round(n)} Leads`} duration={1.1} delay={0.2} />
+                </div>
+                {throughput.length > 1 && (
+                  <Sparkline data={throughput.map((w) => w.opened)} strokeColor="var(--primary)" className="shrink-0 mb-0.5 text-primary" />
+                )}
               </div>
-              <p className="text-xs text-primary-foreground/65 mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 {metrics.totalLeads} total records in pipeline
               </p>
             </CardContent>
           </Card>
+          </motion.div>
 
           {/* Available Units */}
-          <Card className="shadow-xs border-border/60">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.18 }}
+            whileHover={{ y: -4, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Available Inventory
+              <CardTitle className="text-[11px] font-semibold text-muted-foreground">
+                Available inventory
               </CardTitle>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-muted">
-                <Building2 className="h-4 w-4 text-foreground" />
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                <Building2 className="h-4 w-4" />
               </span>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
-                {metrics.availableUnits} Units
+                <Count value={metrics.availableUnits} format={(n) => `${Math.round(n)} Units`} duration={1.1} delay={0.25} />
               </div>
               <p className="text-xs text-muted-foreground mt-1">
                 {metrics.bookedUnits} units under confirmed booking
               </p>
             </CardContent>
           </Card>
+          </motion.div>
 
           {/* Follow-ups Today */}
-          <Card className="shadow-xs border-transparent bg-primary text-primary-foreground">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: EXPO, delay: 0.26 }}
+            whileHover={{ y: -4, transition: { duration: 0.35, ease: EXPO } }}
+          >
+          <Card className="rounded-[20px]">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Follow-Ups Today
+              <CardTitle className="text-[11px] font-semibold text-muted-foreground">
+                Follow-ups today
               </CardTitle>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-foreground text-primary">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
                 <Clock className="h-4 w-4" />
               </span>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-primary-foreground">
-                {metrics.followUpsToday} Due
+              <div className="text-2xl font-bold text-foreground">
+                <Count value={metrics.followUpsToday} format={(n) => `${Math.round(n)} Due`} duration={1.1} delay={0.3} />
               </div>
-              <p className="text-xs text-primary-foreground/65 font-medium mt-1">
+              <p className="text-xs text-muted-foreground font-medium mt-1">
                 Requires sales representative action
               </p>
             </CardContent>
           </Card>
+          </motion.div>
         </div>
 
         {/* 2-Column Section: Pipeline Distribution + Recent Bookings */}
         <div className="grid gap-4 grid-cols-1 lg:grid-cols-7">
-          {/* Pipeline Stage Funnel (4 Cols) */}
-          <Card className="lg:col-span-4 shadow-2xs overflow-hidden">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-sm font-semibold text-foreground">
-                  Sales Pipeline Breakdown
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Distribution of leads across the 7 progression stages.
-                </CardDescription>
-              </div>
-              <Link
-                href="/leads"
-                className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
-              >
-                Kanban Board <ArrowUpRight className="h-3 w-3" />
-              </Link>
-            </CardHeader>
-            <CardContent className="pt-2">
-              <div className="grid gap-5 grid-cols-1 xl:grid-cols-[1.25fr_0.75fr]">
-                <div className="space-y-2.5">
-                  {LEAD_STAGES.map((stage, index) => {
-                    const count = metrics.leadsByStage[stage] || 0;
-                    const totalPercentage =
-                      metrics.totalLeads > 0 ? (count / metrics.totalLeads) * 100 : 0;
-                    const relativeWidth = Math.max((count / peakStageCount) * 100, count > 0 ? 12 : 4);
-                    const isSelected = selectedPipelineStage === stage;
-
-                    return (
-                      <button
-                        key={stage}
-                        type="button"
-                        onClick={() => setSelectedPipelineStage(stage)}
-                        className={`group w-full rounded-2xl border p-3 text-left transition-all ${
-                          isSelected
-                            ? 'border-foreground bg-primary text-primary-foreground shadow-sm'
-                            : 'border-transparent bg-muted/45 hover:border-foreground/15 hover:bg-card'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <span
-                              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
-                                isSelected
-                                  ? 'bg-primary-foreground text-primary'
-                                  : 'bg-background text-foreground ring-1 ring-border'
-                              }`}
-                            >
-                              {index + 1}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold">{stage}</p>
-                              <p className={`text-[11px] ${isSelected ? 'text-primary-foreground/60' : 'text-muted-foreground'}`}>
-                                {totalPercentage.toFixed(0)}% of all leads
-                              </p>
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <div className="text-lg font-bold leading-none">{count}</div>
-                            <div className={`text-[10px] ${isSelected ? 'text-primary-foreground/60' : 'text-muted-foreground'}`}>
-                              Leads
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className={`mt-3 h-2.5 rounded-full overflow-hidden ${isSelected ? 'bg-primary-foreground/15' : 'bg-background'}`}>
-                          <div
-                            className={`h-full rounded-full transition-all duration-500 ${
-                              isSelected ? 'bg-primary-foreground' : 'bg-foreground'
-                            }`}
-                            style={{ width: `${relativeWidth}%` }}
-                          />
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="rounded-3xl border border-border/70 bg-muted/35 p-5 flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-[11px] uppercase tracking-wider text-muted-foreground font-semibold">
-                          Selected Stage
-                        </p>
-                        <h3 className="mt-1 text-xl font-bold text-foreground">
-                          {selectedPipelineStage}
-                        </h3>
-                      </div>
-                      <span className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">
-                        {selectedStagePercentage.toFixed(0)}%
-                      </span>
-                    </div>
-
-                    <div className="mt-6">
-                      <div className="text-5xl font-bold tracking-tight text-foreground">
-                        {selectedStageCount}
-                      </div>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        leads currently in this stage
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-8 space-y-3">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>Total pipeline</span>
-                      <span className="font-semibold text-foreground">{metrics.totalLeads} leads</span>
-                    </div>
-                    <div className="grid grid-cols-7 gap-1.5">
-                      {LEAD_STAGES.map((stage) => {
-                        const count = metrics.leadsByStage[stage] || 0;
-                        const height = Math.max((count / peakStageCount) * 72, count > 0 ? 18 : 8);
-
-                        return (
-                          <button
-                            key={stage}
-                            type="button"
-                            onClick={() => setSelectedPipelineStage(stage)}
-                            title={`${stage}: ${count} leads`}
-                            className="flex h-20 items-end justify-center rounded-xl bg-background px-1 transition hover:bg-card"
-                          >
-                            <span
-                              className={`w-full rounded-t-full transition-all ${
-                                selectedPipelineStage === stage ? 'bg-primary' : 'bg-muted-foreground/35'
-                              }`}
-                              style={{ height }}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          {/* Lead Throughput Chart (4 Cols) */}
+          <motion.div
+            className="lg:col-span-4 h-full"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.7, ease: EXPO, delay: 0.1 }}
+          >
+            {throughput.length > 0 && <LeadThroughputChart data={throughput} />}
+          </motion.div>
 
           {/* Right Column: Circle Chart (Top) & Recent Bookings (Bottom) */}
           <div className="lg:col-span-3 flex flex-col gap-4 min-w-0">
             {/* Sales Pipeline Circle / Donut Chart */}
-            <Card className="shadow-2xs">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, ease: EXPO, delay: 0.18 }}
+            >
+            <Card className="shadow-2xs rounded-[22px]">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <div>
                   <CardTitle className="text-sm font-semibold text-foreground">
@@ -402,7 +378,7 @@ export default function DashboardPage() {
                   <div className="flex flex-col sm:flex-row items-center gap-4">
                     {/* Donut Chart */}
                     <div className="relative h-28 w-28 shrink-0 flex items-center justify-center mx-auto sm:mx-0">
-                      <svg className="h-full w-full -rotate-90" viewBox="0 0 100 100">
+                      <svg className="h-full w-full -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
                         <circle
                           cx="50"
                           cy="50"
@@ -412,28 +388,43 @@ export default function DashboardPage() {
                           strokeWidth="10"
                           className="text-muted/30"
                         />
-                        {pieSlices.map((s) => (
-                          <circle
+                        {pieSlices.map((s, idx) => (
+                          <motion.circle
                             key={s.stage}
                             cx="50"
                             cy="50"
                             r={38}
                             fill="transparent"
-                            stroke={s.config.stroke}
+                            stroke={s.config.cssVar}
                             strokeWidth={selectedPipelineStage === s.stage ? 13 : 10}
                             strokeDasharray={s.strokeDasharray}
                             strokeDashoffset={s.strokeDashoffset}
-                            className="transition-all duration-300 cursor-pointer"
+                            initial={{ opacity: 0, scale: 0.9 }}
+                            animate={{
+                              opacity: selectedPipelineStage === s.stage ? 1 : 0.85,
+                              scale: 1,
+                            }}
+                            transition={{ duration: 0.5, delay: 0.08 * idx, ease: EXPO }}
+                            className="transition-[stroke-width] duration-300 cursor-pointer"
                             onClick={() => setSelectedPipelineStage(s.stage)}
                           />
                         ))}
                       </svg>
                       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                        <span className="text-xl font-bold tracking-tight text-foreground leading-none">
-                          {metrics.totalLeads}
-                        </span>
-                        <span className="text-[9px] font-medium text-muted-foreground uppercase tracking-wider mt-0.5">
-                          Leads
+                        <AnimatePresence mode="wait">
+                          <motion.span
+                            key={selectedPipelineStage}
+                            initial={{ opacity: 0, y: 4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -4 }}
+                            transition={{ duration: 0.2 }}
+                            className="text-xl font-bold tracking-tight text-foreground leading-none"
+                          >
+                            {metrics.leadsByStage[selectedPipelineStage] ?? metrics.totalLeads}
+                          </motion.span>
+                        </AnimatePresence>
+                        <span className="text-[9px] font-medium text-emerald-600 dark:text-emerald-400 mt-0.5">
+                          {selectedPipelineStage}
                         </span>
                       </div>
                     </div>
@@ -447,7 +438,7 @@ export default function DashboardPage() {
                             key={s.stage}
                             type="button"
                             onClick={() => setSelectedPipelineStage(s.stage)}
-                            className={`flex items-center justify-between p-1.5 rounded-lg text-left transition cursor-pointer ${
+                            className={`flex items-center justify-between p-1.5 rounded-lg text-left transition active:scale-[0.97] cursor-pointer ${
                               isSelected
                                 ? 'bg-muted font-semibold ring-1 ring-border'
                                 : 'hover:bg-muted/50'
@@ -456,7 +447,7 @@ export default function DashboardPage() {
                             <div className="flex items-center gap-1.5 min-w-0">
                               <span
                                 className="h-2 w-2 rounded-full shrink-0"
-                                style={{ backgroundColor: s.config.stroke }}
+                                style={{ backgroundColor: s.config.cssVar }}
                               />
                               <span className="text-[11px] text-foreground truncate">{s.stage}</span>
                             </div>
@@ -471,9 +462,16 @@ export default function DashboardPage() {
                 )}
               </CardContent>
             </Card>
+            </motion.div>
 
             {/* Recent Unit Bookings */}
-            <Card className="shadow-2xs flex-1 flex flex-col">
+            <motion.div
+              className="flex-1 flex flex-col"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, ease: EXPO, delay: 0.26 }}
+            >
+            <Card className="shadow-2xs flex-1 flex flex-col rounded-[22px]">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <div>
                   <CardTitle className="text-sm font-semibold text-foreground">
@@ -518,10 +516,10 @@ export default function DashboardPage() {
 
                         <div className="text-right shrink-0">
                           <div className="text-xs font-bold text-foreground">
-                            +${b.unit?.price.toLocaleString() || '—'}
+                            +₹{b.unit?.price.toLocaleString('en-IN') || '—'}
                           </div>
                           <span className="text-[10px] text-emerald-600 font-medium">
-                            Token: ${b.booking_amount.toLocaleString()}
+                            Token: ₹{b.booking_amount.toLocaleString('en-IN')}
                           </span>
                         </div>
                       </div>
@@ -530,89 +528,39 @@ export default function DashboardPage() {
                 )}
               </CardContent>
             </Card>
+            </motion.div>
           </div>
         </div>
 
-        {/* Scheduled Follow-ups Table / Action Center */}
-        <Card className="shadow-2xs">
-          <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <div>
-              <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-amber-600" />
-                Scheduled Client Follow-Ups
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Appointments, follow-up calls, and site visits scheduled by sales employees.
-              </CardDescription>
-            </div>
-            <Badge variant="outline" className="text-xs border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
-              {metrics.upcomingFollowUps.length} Pending Actions
-            </Badge>
-          </CardHeader>
-          <CardContent className="p-0">
-            {metrics.upcomingFollowUps.length === 0 ? (
-              <p className="p-6 text-xs text-muted-foreground italic text-center">
-                No upcoming follow-ups scheduled.
-              </p>
-            ) : (
-              <div className="divide-y divide-border/60">
-                {metrics.upcomingFollowUps.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-muted/30 transition-colors"
-                  >
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        {item.lead ? (
-                          <Link
-                            href={`/leads/${item.lead.id}`}
-                            className="font-bold text-xs text-foreground hover:text-primary transition"
-                          >
-                            {item.lead.first_name} {item.lead.last_name}
-                          </Link>
-                        ) : (
-                          <span className="font-bold text-xs text-foreground">Prospect</span>
-                        )}
-                        {item.lead?.stage && <StageBadge stage={item.lead.stage} />}
-                      </div>
-                      <p className="text-xs text-muted-foreground line-clamp-1">{item.note}</p>
-                    </div>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800">
-                        Due: {item.follow_up_date ? new Date(item.follow_up_date).toLocaleDateString() : 'Today'}
-                      </span>
-                      {item.lead && (
-                        <Link href={`/leads/${item.lead.id}`}>
-                          <Button variant="ghost" size="sm" className="h-7 text-xs flex items-center gap-1">
-                            Details <ChevronRight className="h-3 w-3" />
-                          </Button>
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        {/* Today's Gameplan: Follow-Ups Timeline + Leads Added Today */}
+        <TodaysGameplan
+          upcomingFollowUps={metrics.upcomingFollowUps}
+          onAddLead={() => setIsLeadModalOpen(true)}
+          onRefreshDashboard={() => void loadDashboard()}
+        />
       </div>
 
       {/* Modals */}
       <LeadModal
         isOpen={isLeadModalOpen}
         onClose={() => setIsLeadModalOpen(false)}
-        onSuccess={() => loadDashboard()}
+        onSuccess={() => {
+          void loadDashboard();
+          window.dispatchEvent(new CustomEvent('crm-brief-updated'));
+        }}
       />
 
       <BookingModal
         isOpen={isBookingModalOpen}
         onClose={() => setIsBookingModalOpen(false)}
-        onBookingSuccess={() => loadDashboard()}
+        onBookingSuccess={() => {
+          void loadDashboard();
+          window.dispatchEvent(new CustomEvent('crm-brief-updated'));
+        }}
       />
 
       <ConcurrencyTestModal
-        isOpen={isConcurrencyModalOpen}
+        isOpen={crmService.isDemoMode() && isConcurrencyModalOpen}
         onClose={() => setIsConcurrencyModalOpen(false)}
         onFinished={() => loadDashboard()}
       />

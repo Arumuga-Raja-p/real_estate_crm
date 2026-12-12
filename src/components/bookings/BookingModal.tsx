@@ -1,5 +1,6 @@
 'use client';
 
+import { Spinner } from '@/components/ui/skeleton';
 import React, { useState, useEffect, useCallback } from 'react';
 import { PropertyUnit, Lead } from '@/lib/types/crm';
 import { crmService } from '@/lib/crm-service';
@@ -46,30 +47,37 @@ export function BookingModal({
   const [notes, setNotes] = useState<string>('Initial deposit paid. Ready for agreement signing.');
   const [loading, setLoading] = useState(false);
   const [conflictError, setConflictError] = useState<string | null>(null);
+  const [dataLoaded, setDataLoaded] = useState(false);
 
   const loadData = useCallback(async () => {
-    const allLeads = await crmService.getLeads();
-    // Exclude leads that are already booked or lost, unless it is defaultLeadId
-    const eligibleLeads = allLeads.filter(
-      (l) => l.stage !== 'Booked' && l.stage !== 'Lost' || l.id === defaultLeadId
-    );
-    setConflictError(null);
-    setLeads(eligibleLeads);
+    try {
+      const allLeads = await crmService.getLeads();
+      // Exclude leads that are already booked or lost, unless it is defaultLeadId
+      const eligibleLeads = allLeads.filter(
+        (l) => l.stage !== 'Booked' && l.stage !== 'Lost' || l.id === defaultLeadId
+      );
+      setConflictError(null);
+      setLeads(eligibleLeads);
 
-    const units = await crmService.getUnits({ status: 'Available' });
-    setAvailableUnits(units);
+      const units = await crmService.getUnits({ status: 'Available' });
+      setAvailableUnits(units);
 
-    if (defaultLeadId) setSelectedLeadId(defaultLeadId);
-    else if (eligibleLeads.length > 0 && !selectedLeadId) setSelectedLeadId(eligibleLeads[0].id);
+      if (defaultLeadId) setSelectedLeadId(defaultLeadId);
+      else if (eligibleLeads.length > 0 && !selectedLeadId) setSelectedLeadId(eligibleLeads[0].id);
 
-    if (defaultUnitId) {
-      setSelectedUnitId(defaultUnitId);
-      // Auto compute token (e.g. 5% of price)
-      const u = units.find((item) => item.id === defaultUnitId);
-      if (u) setBookingAmount(Math.round(u.price * 0.05).toString());
-    } else if (units.length > 0 && !selectedUnitId) {
-      setSelectedUnitId(units[0].id);
-      setBookingAmount(Math.round(units[0].price * 0.05).toString());
+      if (defaultUnitId) {
+        setSelectedUnitId(defaultUnitId);
+        // Auto compute token (e.g. 5% of price)
+        const u = units.find((item) => item.id === defaultUnitId);
+        if (u) setBookingAmount(Math.round(u.price * 0.05).toString());
+      } else if (units.length > 0 && !selectedUnitId) {
+        setSelectedUnitId(units[0].id);
+        setBookingAmount(Math.round(units[0].price * 0.05).toString());
+      }
+    } catch (err) {
+      setConflictError(err instanceof Error ? err.message : 'Could not load leads and units.');
+    } finally {
+      setDataLoaded(true);
     }
   }, [defaultLeadId, defaultUnitId, selectedLeadId, selectedUnitId]);
 
@@ -127,8 +135,12 @@ export function BookingModal({
         duration: 6000,
       });
       // Refresh available units list to remove the conflicting unit
-      const refreshedUnits = await crmService.getUnits({ status: 'Available' });
-      setAvailableUnits(refreshedUnits);
+      try {
+        const refreshedUnits = await crmService.getUnits({ status: 'Available' });
+        setAvailableUnits(refreshedUnits);
+      } catch {
+        // Keep the current list; the booking error above is what matters.
+      }
     } finally {
       setLoading(false);
     }
@@ -146,7 +158,7 @@ export function BookingModal({
     return [
       `${unit.unit_number} (${unit.type})`,
       locationLabel,
-      `$${unit.price.toLocaleString()}`,
+      `₹${unit.price.toLocaleString('en-IN')}`,
     ]
       .filter(Boolean)
       .join(' - ');
@@ -191,10 +203,10 @@ export function BookingModal({
               <User className="h-3.5 w-3.5 text-muted-foreground" />
               Select Customer / Lead
             </Label>
-            <Select value={selectedLeadId} onValueChange={(val) => val && setSelectedLeadId(val)}>
-              <SelectTrigger className="w-full bg-muted/50">
-                <span className="truncate text-left">
-                  {currentLead ? getLeadLabel(currentLead) : 'Choose a lead...'}
+            <Select value={selectedLeadId} onValueChange={(val) => val && setSelectedLeadId(val)} disabled={!dataLoaded}>
+              <SelectTrigger size="lg" className="w-full bg-muted/50">
+                <span className="flex items-center gap-2 truncate text-left">
+                  {!dataLoaded ? <><Spinner />Loading leads…</> : currentLead ? getLeadLabel(currentLead) : 'Choose a lead...'}
                 </span>
               </SelectTrigger>
               <SelectContent>
@@ -207,7 +219,7 @@ export function BookingModal({
             </Select>
             {currentLead && (
               <div className="text-[11px] text-muted-foreground flex items-center justify-between px-1">
-                <span>Budget: ${currentLead.budget_min.toLocaleString()} - ${currentLead.budget_max.toLocaleString()}</span>
+                <span>Budget: ₹{currentLead.budget_min.toLocaleString('en-IN')} - ₹{currentLead.budget_max.toLocaleString('en-IN')}</span>
                 <span>Current Stage: <strong>{currentLead.stage}</strong></span>
               </div>
             )}
@@ -219,10 +231,10 @@ export function BookingModal({
               <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
               Select Available Unit
             </Label>
-            <Select value={selectedUnitId} onValueChange={(val) => val && handleUnitChange(val)}>
-              <SelectTrigger className="w-full bg-muted/50">
-                <span className="truncate text-left">
-                  {currentUnit ? getUnitLabel(currentUnit) : 'Choose an available unit...'}
+            <Select value={selectedUnitId} onValueChange={(val) => val && handleUnitChange(val)} disabled={!dataLoaded}>
+              <SelectTrigger size="lg" className="w-full bg-muted/50">
+                <span className="flex items-center gap-2 truncate text-left">
+                  {!dataLoaded ? <><Spinner />Loading units…</> : currentUnit ? getUnitLabel(currentUnit) : 'Choose an available unit...'}
                 </span>
               </SelectTrigger>
               <SelectContent className="max-h-60">
@@ -237,7 +249,7 @@ export function BookingModal({
               <div className="p-3 bg-muted/50 rounded-lg border border-border/80 text-xs space-y-1">
                 <div className="flex justify-between font-medium text-foreground">
                   <span>Unit Price:</span>
-                  <span className="text-sm font-bold text-indigo-600">${currentUnit.price.toLocaleString()}</span>
+                  <span className="text-sm font-bold text-emerald-600">₹{currentUnit.price.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="flex justify-between text-muted-foreground text-[11px]">
                   <span>Layout & Floor:</span>
@@ -250,7 +262,7 @@ export function BookingModal({
           {/* Token Amount */}
           <div className="space-y-1.5">
             <Label htmlFor="tokenAmount" className="text-xs font-semibold text-foreground">
-              Booking Token / Advance Amount ($)
+              Booking Token / Advance Amount (₹)
             </Label>
             <Input
               id="tokenAmount"
@@ -260,7 +272,7 @@ export function BookingModal({
               onChange={(e) => setBookingAmount(e.target.value)}
               placeholder="e.g. 25000"
               required
-              className="bg-muted/50"
+              className="h-10 bg-muted/50"
             />
           </div>
 
@@ -275,7 +287,7 @@ export function BookingModal({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Payment mode, receipt #, special terms..."
-              className="bg-muted/50"
+              className="h-10 bg-muted/50"
             />
           </div>
 
@@ -288,7 +300,7 @@ export function BookingModal({
               disabled={loading || !selectedUnitId || !selectedLeadId}
               className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-2"
             >
-              {loading ? 'Executing Atomic Lock...' : 'Confirm & Lock Unit'}
+              {loading ? <><Spinner />Executing Atomic Lock...</> : 'Confirm & Lock Unit'}
             </Button>
           </DialogFooter>
         </form>

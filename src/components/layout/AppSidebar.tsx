@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { motion } from 'motion/react';
 import {
   Building2,
   Users,
@@ -10,12 +11,15 @@ import {
   CheckCircle2,
   Shield,
   UserCheck,
-  Zap,
-  RotateCcw,
   ChevronsUpDown,
-  FileCode2,
   User,
+  LogOut,
   X,
+  CalendarDays,
+  BarChart3,
+  Wallet,
+  ChevronDown,
+  ListChecks,
 } from 'lucide-react';
 import { crmService } from '@/lib/crm-service';
 import { Profile } from '@/lib/types/crm';
@@ -25,7 +29,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -38,14 +41,15 @@ interface AppSidebarProps {
 
 export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [currentUser, setCurrentUser] = useState<Profile | null>(null);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
+  // The sidebar mounts with each page, so this starts open on ledger pages.
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
+    '/accounts': pathname.startsWith('/accounts'),
+  }));
 
   useEffect(() => {
-    void Promise.resolve().then(() => {
-      setCurrentUser(crmService.getCurrentUser());
-      setProfiles(crmService.getAllProfiles());
-    });
+    void Promise.resolve().then(() => setCurrentUser(crmService.getCurrentUser()));
 
     const handleUserChange = () => {
       setCurrentUser(crmService.getCurrentUser());
@@ -54,44 +58,58 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
     return () => window.removeEventListener('crm-user-changed', handleUserChange);
   }, []);
 
-  const handleSwitchUser = (userId: string) => {
-    const updated = crmService.setCurrentUser(userId);
-    setCurrentUser(updated);
-    toast.success(`Switched active session to ${updated.full_name} (${updated.role === 'admin' ? 'Admin' : 'Sales Rep'})`);
-    window.dispatchEvent(new Event('crm-user-changed'));
+  const handleSignOut = async () => {
+    await crmService.signOut();
+    toast.success('Signed out.');
+    router.push('/login');
   };
 
-  const handleResetData = () => {
-    crmService.resetDemo();
-    toast.info('Demo inventory, leads, and bookings reset to defaults.');
-    window.dispatchEvent(new Event('crm-data-reset'));
-    setTimeout(() => {
-      window.location.reload();
-    }, 400);
-  };
+  type NavChild = { href: string; label: string; isActive: (path: string) => boolean };
+  type NavItem = { href: string; label: string; icon: typeof Wallet; badge?: string; children?: NavChild[] };
 
-  const navItems = [
+  const navItems: NavItem[] = [
     { href: '/', label: 'Overview', icon: LayoutDashboard },
+    { href: '/today', label: "Today's Work", icon: ListChecks },
     { href: '/leads', label: 'Leads & Pipeline', icon: Users, badge: '7 Stages' },
+    { href: '/calendar', label: 'Calendar', icon: CalendarDays },
     { href: '/properties', label: 'Inventory & Units', icon: Building2 },
     { href: '/bookings', label: 'Bookings Log', icon: CheckCircle2 },
-    { href: '/profile', label: 'Profile & Settings', icon: User },
+    {
+      href: '/accounts',
+      label: 'Site Finance',
+      icon: Wallet,
+      // The overall report is admin-only, so only admins get the sub-menu.
+      ...(currentUser?.role === 'admin'
+        ? {
+            children: [
+              { href: '/accounts', label: 'All sites', isActive: (path: string) => path.startsWith('/accounts') && !path.startsWith('/accounts/reports') },
+              { href: '/accounts/reports', label: 'Overall report', isActive: (path: string) => path.startsWith('/accounts/reports') },
+            ],
+          }
+        : {}),
+    },
+    ...(currentUser?.role === 'admin'
+      ? [
+          { href: '/reports', label: 'Reports', icon: BarChart3 },
+          { href: '/team', label: 'Team Management', icon: Shield },
+        ]
+      : []),
   ];
 
   return (
     <aside
       className={`
-        bg-background flex-col shrink-0 select-none border-r border-border/60
-        w-64 xl:w-72 h-screen sticky top-0
+        bg-sidebar flex-col shrink-0 select-none shadow-[4px_0_24px_-6px_rgba(16,24,40,0.06)] dark:shadow-[4px_0_24px_-6px_rgba(0,0,0,0.45)]
+        w-64 xl:w-72 lg:flex lg:sticky lg:top-0 lg:h-screen
         ${open
-          ? 'flex fixed inset-y-0 left-0 z-50 w-[85vw] max-w-72 shadow-2xl animate-in slide-in-from-left duration-200'
-          : 'hidden'} lg:flex
+          ? 'flex fixed inset-y-0 left-0 z-50 h-screen w-[85vw] max-w-72 shadow-2xl animate-in slide-in-from-left duration-200'
+          : 'hidden'}
       `}
     >
       {/* Workspace / Brand Header */}
       <div className="h-16 sm:h-20 flex items-center justify-between px-4 sm:px-5 shrink-0">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary text-primary-foreground font-bold shadow-xs">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground font-bold shadow-glow-primary-sm">
             <Building2 className="h-5 w-5" />
           </div>
           <div className="flex flex-col">
@@ -99,7 +117,7 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
               <span className="font-bold text-sm tracking-tight text-foreground">
                 EstateFlow
               </span>
-              <Badge variant="secondary" className="rounded-full text-[9px] font-semibold px-1.5 py-0 h-4 bg-muted text-foreground">
+              <Badge variant="secondary" className="rounded-full text-[9px] font-semibold px-1.5 py-0 h-4 bg-primary/15 text-primary">
                 CRM
               </Badge>
             </div>
@@ -126,84 +144,94 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
           <div className="px-3 mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             Platform
           </div>
-          <nav className="space-y-2">
+          <nav className="space-y-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+              const groupOpen = !!item.children && !!openGroups[item.href];
               return (
+                <div key={item.href}>
+                <div className="relative">
                 <Link
-                  key={item.href}
                   href={item.href}
                   onClick={onClose}
-                  className={`flex items-center justify-between px-4 py-3 text-sm font-medium rounded-full transition-colors ${
+                  aria-current={isActive && !item.children ? 'page' : undefined}
+                  className={`relative flex items-center justify-between px-4 py-2.5 text-sm font-medium rounded-xl transition-colors ${
                     isActive
-                      ? 'bg-primary text-primary-foreground font-semibold shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
-                  }`}
+                      ? 'text-foreground font-semibold'
+                      : 'text-foreground/75 hover:text-foreground hover:bg-muted'
+                  } ${item.children ? 'pr-11' : ''}`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <Icon className={`h-4 w-4 ${isActive ? 'text-primary-foreground' : 'text-muted-foreground'}`} />
+                  {isActive && (
+                    <motion.span
+                      layoutId="activeNavPill"
+                      transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                      className="absolute inset-0 rounded-xl bg-primary/12 dark:bg-primary/20"
+                    />
+                  )}
+                  <div className="relative z-10 flex items-center gap-2.5">
+                    <Icon className={`h-4 w-4 ${isActive ? 'text-foreground' : 'text-foreground/60'}`} />
                     <span>{item.label}</span>
                   </div>
                   {item.badge && (
-                    <span className={`text-[10px] font-normal ${isActive ? 'text-primary-foreground/70' : 'text-muted-foreground/80'}`}>
+                    <span className={`relative z-10 text-[10px] font-normal ${isActive ? 'text-foreground/70' : 'text-muted-foreground/80'}`}>
                       {item.badge}
                     </span>
                   )}
                 </Link>
+                {item.children && (
+                  <button
+                    type="button"
+                    aria-expanded={groupOpen}
+                    aria-controls={`nav-group-${item.href.slice(1)}`}
+                    aria-label={`${groupOpen ? 'Hide' : 'Show'} ${item.label} pages`}
+                    onClick={() => setOpenGroups((prev) => ({ ...prev, [item.href]: !prev[item.href] }))}
+                    className={`absolute right-2 top-1/2 z-20 -translate-y-1/2 flex h-7 w-7 items-center justify-center rounded-full transition cursor-pointer ${
+                      isActive ? 'text-foreground hover:bg-primary/15' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    }`}
+                  >
+                    <ChevronDown className={`h-4 w-4 transition-transform ${groupOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                )}
+                </div>
+                {item.children && groupOpen && (
+                  <ul id={`nav-group-${item.href.slice(1)}`} className="mt-1 ml-[23px] space-y-0.5">
+                    {item.children.map((child, i) => {
+                      const childActive = child.isActive(pathname);
+                      const isLast = i === item.children!.length - 1;
+                      return (
+                        <li key={child.href} className="relative pl-5">
+                          {/* Tree connector: a curved elbow into each row, and the trunk continuing past every row but the last. */}
+                          <span aria-hidden="true" className="absolute left-0 top-0 h-1/2 w-3.5 rounded-bl-lg border-b border-l border-border" />
+                          {!isLast && <span aria-hidden="true" className="absolute left-0 top-1/2 bottom-[-2px] border-l border-border" />}
+                          <Link
+                            href={child.href}
+                            onClick={onClose}
+                            aria-current={childActive ? 'page' : undefined}
+                            className={`flex items-center gap-2.5 px-3 py-2 text-[13px] rounded-lg transition-colors ${
+                              childActive
+                                ? 'text-foreground font-semibold bg-muted/70'
+                                : 'text-foreground/70 font-medium hover:text-foreground hover:bg-muted'
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${childActive ? 'bg-primary' : 'bg-muted-foreground/50'}`}
+                            />
+                            {child.label}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                </div>
               );
             })}
           </nav>
         </div>
 
-        {/* Quick Tools & Verification */}
-        <div>
-          <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Concurrency & Tools
-          </div>
-          <div className="space-y-1">
-            <Link
-              href="/properties?testConcurrency=true"
-              onClick={onClose}
-            className="flex items-center justify-between px-4 py-3 text-xs font-medium rounded-full text-foreground bg-muted hover:bg-muted/80 transition-colors"
-            >
-              <div className="flex items-center gap-2.5">
-                <Zap className="h-4 w-4 text-foreground" />
-                <span>Concurrency Clash Test</span>
-              </div>
-              <span className="text-[10px] font-bold text-muted-foreground uppercase">Lock</span>
-            </Link>
-
-            <button
-              type="button"
-              onClick={handleResetData}
-              className="w-full flex items-center justify-between px-4 py-3 text-xs font-medium rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer text-left"
-            >
-              <div className="flex items-center gap-2.5">
-                <RotateCcw className="h-4 w-4 text-muted-foreground" />
-                <span>Reset Demo Seed Data</span>
-              </div>
-            </button>
-          </div>
-        </div>
-
         <Separator />
-
-        {/* Backend & RLS Status Box */}
-        <div className="p-4 rounded-3xl border border-border/70 bg-card text-xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-foreground flex items-center gap-1.5 text-[11px]">
-              <FileCode2 className="h-3.5 w-3.5 text-foreground" />
-              Supabase RLS & RPC
-            </span>
-            <Badge variant="outline" className="rounded-full text-[9px] bg-background text-foreground border-border">
-              Active
-            </Badge>
-          </div>
-          <p className="text-[11px] text-muted-foreground leading-relaxed">
-            Atomic row lock <code className="bg-muted px-1 rounded font-mono text-[10px]">FOR UPDATE</code> active for unit bookings.
-          </p>
-        </div>
       </div>
 
       {/* User Profile & Role Switcher Footer */}
@@ -232,7 +260,7 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
                     )}
                   </div>
                 )}
-                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-background" />
+                <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-background" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-semibold text-foreground truncate transition-colors">
@@ -261,33 +289,13 @@ export function AppSidebar({ open = false, onClose }: AppSidebarProps) {
                   </DropdownMenuItem>
                 </Link>
                 <DropdownMenuSeparator />
-                <DropdownMenuLabel className="text-xs text-muted-foreground font-semibold uppercase tracking-wider px-2 py-1">
-                  Switch Active Role
-                </DropdownMenuLabel>
-                {profiles.map((p) => (
-                  <DropdownMenuItem
-                    key={p.id}
-                    onClick={() => handleSwitchUser(p.id)}
-                    className={`flex items-center justify-between py-2 cursor-pointer ${
-                      p.id === currentUser.id ? 'bg-muted font-medium' : ''
-                    }`}
-                  >
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-xs font-medium text-foreground truncate">{p.full_name}</span>
-                      <span className="text-[10px] text-muted-foreground truncate">{p.email}</span>
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className={`text-[9px] uppercase shrink-0 ml-2 ${
-                        p.role === 'admin'
-                          ? 'border-border text-foreground bg-muted'
-                          : 'border-border text-foreground bg-background'
-                      }`}
-                    >
-                      {p.role === 'admin' ? 'Admin' : 'Sales'}
-                    </Badge>
-                  </DropdownMenuItem>
-                ))}
+                <DropdownMenuItem
+                  onClick={handleSignOut}
+                  className="cursor-pointer text-xs font-medium py-2 text-destructive"
+                >
+                  <LogOut className="h-3.5 w-3.5 mr-2" />
+                  Sign Out
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

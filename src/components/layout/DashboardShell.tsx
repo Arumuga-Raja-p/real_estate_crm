@@ -2,8 +2,10 @@
 
 import React from 'react';
 import { usePathname } from 'next/navigation';
+import { motion } from 'motion/react';
 import { AppSidebar } from './AppSidebar';
 import { AppHeader } from './AppHeader';
+import { crmService } from '@/lib/crm-service';
 
 interface DashboardShellProps {
   children: React.ReactNode;
@@ -21,6 +23,12 @@ export function DashboardShell({
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
   const pathname = usePathname();
 
+  // Load the real Supabase Auth session once per page; components that need
+  // the current user listen for the 'crm-user-changed' event this dispatches.
+  React.useEffect(() => {
+    void crmService.refreshCurrentUser();
+  }, []);
+
   // Auto-close the mobile drawer whenever the route changes
   React.useEffect(() => {
     setSidebarOpen(false);
@@ -37,7 +45,7 @@ export function DashboardShell({
   }, [sidebarOpen]);
 
   return (
-    <div className="min-h-screen flex bg-muted/30">
+    <div className="min-h-screen flex bg-background">
       {/* Sidebar (desktop static + mobile drawer) */}
       <AppSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
@@ -59,9 +67,15 @@ export function DashboardShell({
           actionButton={actionButton}
           onMenuClick={() => setSidebarOpen(true)}
         />
-        <main className="flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8 max-w-7xl w-full mx-auto space-y-6 overflow-x-clip">
+        <motion.main
+          key={pathname}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+          className="flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-5 lg:py-5 max-w-7xl w-full mx-auto space-y-6 overflow-x-clip"
+        >
           {children}
-        </main>
+        </motion.main>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'sales_rep';
+export type UserRole = 'admin' | 'sales_rep' | 'site_supervisor';
 
 export interface Profile {
   id: string;
@@ -31,12 +31,21 @@ export const LEAD_STAGES: LeadStage[] = [
 ];
 
 export type LeadSource =
-  | 'Website'
-  | 'Walk-in'
-  | 'Referral'
-  | 'Social Media'
-  | 'Real Estate Portal'
-  | 'Cold Call';
+  | '99acres'
+  | 'NoBroker'
+  | 'Instagram'
+  | 'YouTube'
+  | 'Facebook'
+  | 'Website';
+
+export const LEAD_SOURCES: LeadSource[] = [
+  '99acres',
+  'NoBroker',
+  'Instagram',
+  'YouTube',
+  'Facebook',
+  'Website',
+];
 
 export interface Lead {
   id: string;
@@ -44,6 +53,8 @@ export interface Lead {
   last_name: string;
   email?: string | null;
   phone: string;
+  company?: string | null;
+  client_notes?: string | null;
   budget_min: number;
   budget_max: number;
   preferred_type?: string | null;
@@ -51,11 +62,17 @@ export interface Lead {
   stage: LeadStage;
   assigned_to?: string | null;
   created_by?: string | null;
+  last_contacted_at?: string | null;
   created_at: string;
   updated_at: string;
   assigned_profile?: Profile | null;
   latest_follow_up?: string | null;
 }
+
+export type ActivityType = 'Call' | 'Meeting' | 'Email' | 'WhatsApp' | 'Other' | 'Status Change' | 'Booking';
+export const ACTIVITY_TYPES: ActivityType[] = ['Call', 'Meeting', 'Email', 'WhatsApp', 'Other'];
+
+export type FollowUpStatus = 'Pending' | 'Completed' | 'Rescheduled' | 'Cancelled';
 
 export interface LeadNote {
   id: string;
@@ -64,11 +81,42 @@ export interface LeadNote {
   note: string;
   follow_up_date?: string | null;
   is_completed?: boolean;
+  activity_type?: ActivityType;
+  follow_up_status?: FollowUpStatus | null;
+  rescheduled_from_id?: string | null;
   created_at: string;
+  updated_at?: string;
   author_profile?: Profile | null;
 }
 
 export type ProjectStatus = 'Planning' | 'Under Construction' | 'Ready to Move' | 'Sold Out';
+
+export type ProjectType =
+  | 'Apartment'
+  | 'Villa'
+  | 'Plot'
+  | 'Penthouse'
+  | 'Row House'
+  | 'Commercial'
+  | 'Studio'
+  | 'Farm House'
+  | 'Resale House'
+  | 'Commercial Land'
+  | 'Commercial Plot';
+
+export const PROJECT_TYPES: ProjectType[] = [
+  'Apartment',
+  'Villa',
+  'Plot',
+  'Penthouse',
+  'Row House',
+  'Commercial',
+  'Studio',
+  'Farm House',
+  'Resale House',
+  'Commercial Land',
+  'Commercial Plot',
+];
 
 export interface Project {
   id: string;
@@ -76,8 +124,11 @@ export interface Project {
   location: string;
   city?: string;
   description?: string | null;
+  property_type?: ProjectType | null;
   status: ProjectStatus;
   featured_image?: string | null;
+  /** First day of the month buyers can move in (YYYY-MM-DD). */
+  possession_date?: string | null;
   created_at: string;
   updated_at: string;
   buildings?: Building[];
@@ -93,7 +144,7 @@ export interface Building {
   units?: PropertyUnit[];
 }
 
-export type UnitType = '1BHK' | '2BHK' | '3BHK' | '4BHK' | 'Penthouse' | 'Studio' | 'Villa';
+export type UnitType = '1BHK' | '2BHK' | '3BHK' | '4BHK' | 'Penthouse' | 'Studio' | 'Villa' | 'Plot' | 'Resale';
 export type UnitStatus = 'Available' | 'Booked';
 
 export interface PropertyUnit {
@@ -139,4 +190,36 @@ export interface DashboardMetrics {
   leadsByStage: Record<LeadStage, number>;
   recentBookings: Booking[];
   upcomingFollowUps: (LeadNote & { lead?: Lead })[];
+}
+
+export interface ClientStats {
+  totalClients: number;
+  activeLeads: number;
+  convertedClients: number;
+  pendingFollowUps: number;
+}
+
+export interface EmployeePerformance {
+  profile: Profile;
+  totalClients: number;
+  newToday: number;
+  newThisWeek: number;
+  newThisMonth: number;
+  contacted: number;
+  interested: number;
+  converted: number;
+  lost: number;
+  pendingFollowUps: number;
+  overdueFollowUps: number;
+  conversionRate: number;
+}
+
+export interface CalendarEvent {
+  id: string;
+  kind: 'new_lead' | 'follow_up';
+  date: string;
+  lead: Lead;
+  activityType?: ActivityType;
+  followUpStatus?: FollowUpStatus | null;
+  note?: string;
 }
