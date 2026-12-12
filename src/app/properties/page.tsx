@@ -5,6 +5,7 @@ import React, { useState, useEffect, useMemo, Suspense, useCallback, useRef } fr
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Building, Project, ProjectStatus, ProjectType, PROJECT_TYPES, PropertyUnit, UnitType } from '@/lib/types/crm';
 import { crmService, ProjectSummary } from '@/lib/crm-service';
+import { hasManageAccess } from '@/lib/permissions';
 import { PROPERTY_CATEGORIES, CATEGORY_META, PropertyCategory, categoryForProjectType } from '@/lib/property-category';
 import { BUDGET_BANDS, BudgetBand, inBudget, priceRange, projectStatusLine } from '@/lib/inventory-format';
 import { DashboardShell } from '@/components/layout/DashboardShell';
@@ -130,14 +131,14 @@ function PropertiesContent() {
   const [selectedUnitForBooking, setSelectedUnitForBooking] = useState<PropertyUnit | null>(null);
   const [isConcurrencyModalOpen, setIsConcurrencyModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  // Only admins may change inventory (the database enforces this too).
-  const [isAdmin, setIsAdmin] = useState(false);
+  // Admins and sales reps manage inventory (the database enforces this too).
+  const [canManageInventory, setCanManageInventory] = useState(false);
   // The concurrency simulator makes real bookings, so it only runs on the demo store.
   const demoMode = useMemo(() => crmService.isDemoMode(), []);
-  const managing = isAdmin && manage;
+  const managing = canManageInventory && manage;
 
   useEffect(() => {
-    const syncRole = () => setIsAdmin(crmService.getCurrentUser()?.role === 'admin');
+    const syncRole = () => setCanManageInventory(hasManageAccess(crmService.getCurrentUser()?.role));
     void Promise.resolve().then(syncRole);
     window.addEventListener('crm-user-changed', syncRole);
     return () => window.removeEventListener('crm-user-changed', syncRole);
@@ -567,7 +568,7 @@ function PropertiesContent() {
     );
   }
 
-  const manageToggle = isAdmin && (
+  const manageToggle = canManageInventory && (
     <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full border border-border bg-card px-4">
       <input
         type="checkbox"
@@ -670,9 +671,9 @@ function PropertiesContent() {
               <p className="mt-1.5 text-sm text-muted-foreground">
                 {managing
                   ? 'Use Add property to create the first one.'
-                  : isAdmin
+                  : canManageInventory
                     ? 'Turn on Manage inventory to add one.'
-                    : 'An admin can add one from this page.'}
+                    : 'An admin or sales rep can add one from this page.'}
               </p>
             </div>
           )}
@@ -848,9 +849,9 @@ function PropertiesContent() {
                 <p className="mx-auto mt-1.5 mb-4 max-w-sm text-sm text-muted-foreground">
                   {managing
                     ? `Add a ${towerWord}, then its units. They appear here as a ${kind === 'elevation' ? 'building' : kind === 'site' ? 'site plan' : 'row of homes'}.`
-                    : isAdmin
+                    : canManageInventory
                       ? 'Turn on Manage inventory to add towers and units.'
-                      : 'An admin can add towers and units from this page.'}
+                      : 'An admin or sales rep can add towers and units from this page.'}
                 </p>
                 {managing && (
                   <Button
@@ -1095,7 +1096,7 @@ function PropertiesContent() {
             </div>
 
             <DialogFooter className="pt-3">
-              {editingProject && isAdmin && editingProject.unit_count === 0 && (
+              {editingProject && canManageInventory && editingProject.unit_count === 0 && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -1107,7 +1108,7 @@ function PropertiesContent() {
                   Delete property
                 </Button>
               )}
-              {editingProject && isAdmin && editingProject.unit_count > 0 && (
+              {editingProject && canManageInventory && editingProject.unit_count > 0 && (
                 <p className="sm:mr-auto self-center text-xs text-muted-foreground">
                   This property has units, so it can&apos;t be deleted. Delete its units first.
                 </p>

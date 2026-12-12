@@ -19,7 +19,7 @@ function requireClient() {
   return supabase;
 }
 
-// RLS lets only the row's author (or an admin) update it. A blocked UPDATE is
+// RLS lets only the row's author, an admin or a sales rep update it. A blocked UPDATE is
 // not an error in PostgREST — it just matches 0 rows — so callers select the
 // updated ids back and use this to turn "nothing changed" into a real error.
 function assertUpdated(data: unknown[] | null): void {
@@ -127,7 +127,7 @@ export const siteAccountsService = {
       .eq('id', id)
       .select();
     if (error) throw error;
-    if (!data || data.length === 0) throw new Error('Only admins can edit sites.');
+    if (!data || data.length === 0) throw new Error('Only admins and sales reps can edit sites.');
     return data[0] as ConstructionSite;
   },
 
@@ -147,7 +147,7 @@ export const siteAccountsService = {
     }
     const { data, error } = await supabase.from('construction_sites').delete().eq('id', id).select('id');
     if (error) throw error;
-    if (!data || data.length === 0) throw new Error('Only admins can delete sites.');
+    if (!data || data.length === 0) throw new Error('Only admins and sales reps can delete sites.');
   },
 
   async updateSiteStatus(id: string, status: SiteStatus): Promise<void> {
@@ -247,7 +247,7 @@ export const siteAccountsService = {
       }
       throw error;
     }
-    if (!data || data.length === 0) throw new Error('Only admins can delete labour types.');
+    if (!data || data.length === 0) throw new Error('Only admins and sales reps can delete labour types.');
   },
 
   async setLabourTypeActive(id: string, isActive: boolean): Promise<void> {
@@ -257,7 +257,7 @@ export const siteAccountsService = {
       .eq('id', id)
       .select('id');
     if (error) throw error;
-    if (!data || data.length === 0) throw new Error('Only admins can change labour types.');
+    if (!data || data.length === 0) throw new Error('Only admins and sales reps can change labour types.');
   },
 
   // Attendance rows for an inclusive date range (a muster-roll period: at most

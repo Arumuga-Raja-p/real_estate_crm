@@ -15,7 +15,7 @@ interface AttendanceRollProps {
   siteName: string;
   siteStatusLabel: string;
   currentUserId: string;
-  isAdmin: boolean;
+  canManage: boolean;
   nameFor: (userId?: string | null) => string;
   /** Called after attendance changes, so the page can refresh its totals. */
   onChanged: () => void;
@@ -34,7 +34,7 @@ const MODE_OPTIONS: { value: RangeMode; label: string }[] = [
 const MAX_DAYS = 31;
 
 
-export function AttendanceRoll({ siteId, siteName, siteStatusLabel, currentUserId, isAdmin, nameFor, onChanged }: AttendanceRollProps) {
+export function AttendanceRoll({ siteId, siteName, siteStatusLabel, currentUserId, canManage, nameFor, onChanged }: AttendanceRollProps) {
   const [today] = useState(localTodayIso);
   const [mode, setMode] = useState<RangeMode>('week');
   const [range, setRange] = useState<DateRange>(() => presetRange('thisWeek', today));
@@ -242,7 +242,7 @@ export function AttendanceRoll({ siteId, siteName, siteStatusLabel, currentUserI
       )}
 
       {!loading && !loadError && shownTypes.length === 0 && (
-        <p className="sa-note">No labour types yet.{isAdmin ? ' Add them under Settings to start recording attendance.' : ' Ask an admin to add them.'}</p>
+        <p className="sa-note">No labour types yet.{canManage ? ' Add them under Settings to start recording attendance.' : ' Ask an admin or sales rep to add them.'}</p>
       )}
       {!loading && !loadError && shownTypes.length > 0 && rows.length === 0 && (
         <p className="sa-note">
@@ -259,7 +259,7 @@ export function AttendanceRoll({ siteId, siteName, siteStatusLabel, currentUserI
           allowDateChange={openWithPicker}
           labourTypes={activeTypes}
           currentUserId={currentUserId}
-          isAdmin={isAdmin}
+          canManage={canManage}
           nameFor={nameFor}
           onClose={() => setOpenDate(null)}
           onSaved={(date) => {

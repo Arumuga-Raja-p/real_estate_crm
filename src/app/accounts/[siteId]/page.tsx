@@ -1,5 +1,6 @@
 'use client';
 
+import { hasManageAccess } from '@/lib/permissions';
 import React, { useCallback, useEffect, useRef, useState, use } from 'react';
 import Link from 'next/link';
 import { crmService } from '@/lib/crm-service';
@@ -163,7 +164,7 @@ export default function SiteDetailPage({ params }: { params: Promise<{ siteId: s
     );
   }
 
-  const isAdmin = currentUser.role === 'admin';
+  const canManage = hasManageAccess(currentUser.role);
   const showMoney = currentUser.role !== 'site_supervisor';
 
   const handleStatusChange = async (status: SiteStatus) => {
@@ -199,7 +200,7 @@ export default function SiteDetailPage({ params }: { params: Promise<{ siteId: s
     { key: 'material', label: 'Material' },
     { key: 'expense', label: 'Expenses' },
     ...(showMoney ? [{ key: 'payment' as TabKey, label: 'Payments' }] : []),
-    ...(isAdmin ? [{ key: 'settings' as TabKey, label: 'Settings' }] : []),
+    ...(canManage ? [{ key: 'settings' as TabKey, label: 'Settings' }] : []),
   ];
 
   // Arrow keys move between tabs (WAI-ARIA tabs pattern).
@@ -211,7 +212,7 @@ export default function SiteDetailPage({ params }: { params: Promise<{ siteId: s
     tabRefs.current[next.key]?.focus();
   };
 
-  const shared = { siteId, siteName: site.name, currentUserId: currentUser.id, isAdmin, nameFor, onChanged: refreshMoney };
+  const shared = { siteId, siteName: site.name, currentUserId: currentUser.id, canManage, nameFor, onChanged: refreshMoney };
 
   return (
     <DashboardShell title="Site finance">
@@ -222,7 +223,7 @@ export default function SiteDetailPage({ params }: { params: Promise<{ siteId: s
           subtitle={subtitle}
           align="flex-start"
           actions={
-            isAdmin ? (
+            canManage ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <span className="sa-muted" style={{ fontSize: 13, marginRight: 4 }}>Status</span>
                 <SegmentedControl options={STATUS_OPTIONS} value={site.status} onChange={handleStatusChange} ariaLabel="Site status" disabled={savingStatus} />
@@ -264,7 +265,7 @@ export default function SiteDetailPage({ params }: { params: Promise<{ siteId: s
             {tab === 'material' && <LedgerTable key="material" kind="material" {...shared} />}
             {tab === 'expense' && <LedgerTable key="expense" kind="expense" {...shared} />}
             {tab === 'payment' && showMoney && <LedgerTable key="payment" kind="payment" {...shared} />}
-            {tab === 'settings' && isAdmin && (
+            {tab === 'settings' && canManage && (
               <div style={{ padding: '18px 22px 22px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 24 }}>
                 <LabourTypeManager siteId={siteId} onChanged={refreshMoney} />
                 <SiteAssignmentManager siteId={siteId} onChanged={refreshPeople} />

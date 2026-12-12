@@ -22,7 +22,7 @@ interface AttendanceDayFormProps {
   /** Active labour types (inactive ones can't take new counts). */
   labourTypes: LabourType[];
   currentUserId: string;
-  isAdmin: boolean;
+  canManage: boolean;
   nameFor: (userId?: string | null) => string;
   onClose: () => void;
   /**
@@ -41,9 +41,9 @@ interface AttendanceDayFormProps {
    * layout: date shortcuts, +/- steppers and an estimated cost bar.
    */
   variant?: 'sheet' | 'quick';
-  /** Quick layout only: lets an admin add a labour type without leaving. */
+  /** Quick layout only: lets an admin or sales rep add a labour type without leaving. */
   onAddLabourType?: (name: string, dailyRate: number) => Promise<void>;
-  /** Quick layout only: lets an admin delete an unused labour type. */
+  /** Quick layout only: lets an admin or sales rep delete an unused labour type. */
   onDeleteLabourType?: (labourType: LabourType) => Promise<void>;
 }
 
@@ -64,7 +64,7 @@ function draftsFrom(labourTypes: LabourType[], rows: LabourAttendance[]): Record
 // the period shown in the grid. Renders a scrolling body and a footer as
 // siblings, so the parent's flex column decides the layout.
 export function AttendanceDayForm({
-  siteId, workDate: initialDate, allowDateChange, labourTypes, currentUserId, isAdmin, nameFor, onClose, onSaved,
+  siteId, workDate: initialDate, allowDateChange, labourTypes, currentUserId, canManage, nameFor, onClose, onSaved,
   onDateChange, onSavingChange, idPrefix = 'day-panel', variant = 'sheet', onAddLabourType, onDeleteLabourType,
 }: AttendanceDayFormProps) {
   const [today] = useState(localTodayIso);
@@ -114,10 +114,10 @@ export function AttendanceDayForm({
     onDateChange?.(value);
   };
 
-  // RLS only lets the row's author (or an admin) update it.
+  // RLS only lets the row's author, an admin or a sales rep update it.
   const isReadOnly = (typeId: string) => {
     const row = existingByType.get(typeId);
-    return !isAdmin && !!row && row.entered_by !== currentUserId;
+    return !canManage && !!row && row.entered_by !== currentUserId;
   };
 
   const lines = labourTypes.map((lt) => {
@@ -217,11 +217,11 @@ export function AttendanceDayForm({
         loading={loading}
         saving={saving}
         error={error}
-        isAdmin={isAdmin}
+        canManage={canManage}
         hasSavedRows={dayRows.length > 0}
         nameFor={nameFor}
-        onAddLabourType={isAdmin ? onAddLabourType : undefined}
-        onDeleteLabourType={isAdmin ? onDeleteLabourType : undefined}
+        onAddLabourType={canManage ? onAddLabourType : undefined}
+        onDeleteLabourType={canManage ? onDeleteLabourType : undefined}
         onDeleteDay={handleDeleteDay}
         onCancel={close}
         onSave={handleSave}
@@ -248,7 +248,7 @@ export function AttendanceDayForm({
           </div>
         )}
         {labourTypes.length === 0 && (
-          <p className="sa-note">No labour types are in use. An admin can add or switch them on under Settings.</p>
+          <p className="sa-note">No labour types are in use. An admin or sales rep can add or switch them on under Settings.</p>
         )}
         {lines.map(({ lt, row, rate, amount, readOnly }) => (
           <div key={lt.id} style={{ display: 'grid', gridTemplateColumns: '1fr 96px 92px', gap: 12, alignItems: 'center', padding: '10px 12px', border: '1px solid var(--sa-line-2)', borderRadius: 10 }}>
@@ -257,7 +257,7 @@ export function AttendanceDayForm({
               <div className="sa-muted" style={{ fontSize: 12 }}>{formatInr(rate)} a day{row ? ', rate locked when entered' : ''}</div>
               {readOnly && (
                 <div style={{ fontSize: 12, color: 'var(--sa-warn)', marginTop: 2 }}>
-                  Entered by {nameFor(row?.entered_by)}. Only they or an admin can change it.
+                  Entered by {nameFor(row?.entered_by)}. Only they, an admin or a sales rep can change it.
                 </div>
               )}
             </div>
@@ -280,7 +280,7 @@ export function AttendanceDayForm({
           </div>
         ))}
         <p className="sa-muted" style={{ margin: '4px 0 0', fontSize: 12 }}>
-          Clearing a saved count records 0 workers for that day.{isAdmin ? '' : ' Only admins can delete a whole day.'}
+          Clearing a saved count records 0 workers for that day.{canManage ? '' : ' Only admins and sales reps can delete a whole day.'}
         </p>
         {error && <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--sa-neg)' }}>{error}</p>}
       </div>
@@ -289,7 +289,7 @@ export function AttendanceDayForm({
           Day total <strong style={{ color: 'var(--sa-ink)', fontVariantNumeric: 'tabular-nums' }}>{formatInr(dayTotal)}</strong>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {isAdmin && !loading && dayRows.length > 0 && (
+          {canManage && !loading && dayRows.length > 0 && (
             <button type="button" className="sa-btn danger" disabled={saving} onClick={handleDeleteDay}>Delete day</button>
           )}
           <button type="button" className="sa-btn" disabled={saving} onClick={close}>Cancel</button>
@@ -340,7 +340,7 @@ interface QuickAttendanceLayoutProps {
   loading: boolean;
   saving: boolean;
   error: string;
-  isAdmin: boolean;
+  canManage: boolean;
   hasSavedRows: boolean;
   nameFor: (userId?: string | null) => string;
   onAddLabourType?: (name: string, dailyRate: number) => Promise<void>;
@@ -354,7 +354,7 @@ interface QuickAttendanceLayoutProps {
 // for fast taps (date shortcuts and +/- steppers).
 function QuickAttendanceLayout({
   idPrefix, today, workDate, changeDate, lines, drafts, setDraft, dayTotal, loading, saving, error,
-  isAdmin, hasSavedRows, nameFor, onAddLabourType, onDeleteLabourType, onDeleteDay, onCancel, onSave,
+  canManage, hasSavedRows, nameFor, onAddLabourType, onDeleteLabourType, onDeleteDay, onCancel, onSave,
 }: QuickAttendanceLayoutProps) {
   const [deletingTypeId, setDeletingTypeId] = useState<string | null>(null);
   const deleteType = async (labourType: LabourType) => {
@@ -411,7 +411,7 @@ function QuickAttendanceLayout({
         </div>
 
         {lines.length === 0 && (
-          <p className="sa-note">No labour types are in use on this site.{onAddLabourType ? ' Add one below to start.' : ' An admin can add them under the site\u2019s Settings.'}</p>
+          <p className="sa-note">No labour types are in use on this site.{onAddLabourType ? ' Add one below to start.' : ' An admin or sales rep can add them under the site\u2019s Settings.'}</p>
         )}
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-busy={loading}>
@@ -428,7 +428,7 @@ function QuickAttendanceLayout({
                   </div>
                   {readOnly && (
                     <div style={{ fontSize: 12, color: 'var(--sa-warn)', marginTop: 2 }}>
-                      Entered by {nameFor(row?.entered_by)}. Only they or an admin can change it.
+                      Entered by {nameFor(row?.entered_by)}. Only they, an admin or a sales rep can change it.
                     </div>
                   )}
                 </div>
@@ -505,7 +505,7 @@ function QuickAttendanceLayout({
         {error && <p role="alert" style={{ margin: 0, fontSize: 13, color: 'var(--sa-neg)' }}>{error}</p>}
       </div>
       <div className="sa-qe-foot">
-        {isAdmin && !loading && hasSavedRows && (
+        {canManage && !loading && hasSavedRows && (
           <button type="button" className="sa-btn danger" style={{ marginRight: 'auto' }} disabled={saving} onClick={onDeleteDay}>Delete day</button>
         )}
         <button type="button" className="sa-btn" disabled={saving} onClick={onCancel}>Cancel</button>

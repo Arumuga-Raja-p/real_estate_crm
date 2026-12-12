@@ -1,5 +1,6 @@
 'use client';
 
+import { hasManageAccess } from '@/lib/permissions';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import { crmService } from '@/lib/crm-service';
@@ -107,7 +108,7 @@ export default function AccountsPage() {
     setSitesWithTotals((prev) => [{ site, totals: EMPTY_TOTALS }, ...prev]);
   };
 
-  const isAdmin = currentUser?.role === 'admin';
+  const canManage = hasManageAccess(currentUser?.role);
   const showMoney = currentUser?.role !== 'site_supervisor';
 
   const activeSites = useMemo(
@@ -149,13 +150,13 @@ export default function AccountsPage() {
       <div style={{ fontWeight: 600 }}>{noSitesAtAll ? 'No sites yet' : 'No sites match'}</div>
       <div className="sa-muted" style={{ fontSize: 13, maxWidth: 420 }}>
         {noSitesAtAll
-          ? isAdmin
+          ? canManage
             ? 'Create your first construction site to start tracking its accounts.'
             : 'You have not been assigned to any sites yet. Ask an admin to add you to one.'
           : `Nothing matches${query ? ` "${search.trim()}"` : ''}${statusFilter !== 'all' ? ` among ${SITE_STATUS_LABELS[statusFilter].toLowerCase()} sites` : ''}.`}
       </div>
       {noSitesAtAll ? (
-        isAdmin && <button type="button" className="sa-btn pri" onClick={() => setIsCreateOpen(true)}><PlusIcon />New site</button>
+        canManage && <button type="button" className="sa-btn pri" onClick={() => setIsCreateOpen(true)}><PlusIcon />New site</button>
       ) : (
         <button type="button" className="sa-btn" onClick={() => { setSearch(''); setStatusFilter('all'); }}>Clear search and filters</button>
       )}
@@ -169,7 +170,7 @@ export default function AccountsPage() {
     >
       <div className="sa">
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          {isAdmin && <button type="button" className="sa-btn" onClick={() => setIsCreateOpen(true)}><PlusIcon />New site</button>}
+          {canManage && <button type="button" className="sa-btn" onClick={() => setIsCreateOpen(true)}><PlusIcon />New site</button>}
           <button
             type="button"
             className="sa-btn pri"
@@ -190,8 +191,8 @@ export default function AccountsPage() {
           />
         )}
 
-        {isAdmin && <CreateSiteDialog open={isCreateOpen} onOpenChange={setIsCreateOpen} onCreated={handleCreated} />}
-        {isAdmin && editing && (
+        {canManage && <CreateSiteDialog open={isCreateOpen} onOpenChange={setIsCreateOpen} onCreated={handleCreated} />}
+        {canManage && editing && (
           <EditSiteDialog
             key={editing.site.id}
             site={editing.site}
@@ -238,7 +239,7 @@ export default function AccountsPage() {
             <SaTableSkeleton columns={showMoney ? [2, 0.8, 2.2, 0.9, 0.9, 0.9, 0.8] : [2.4, 1, 1, 1]} bar={showMoney ? 2 : undefined} rows={7} />
           </SaLoading>
         ) : (
-          <SiteListTable rows={filtered} showMoney={showMoney} empty={emptyBlock} onEdit={isAdmin ? setEditing : undefined} />
+          <SiteListTable rows={filtered} showMoney={showMoney} empty={emptyBlock} onEdit={canManage ? setEditing : undefined} />
         )}
       </div>
     </DashboardShell>

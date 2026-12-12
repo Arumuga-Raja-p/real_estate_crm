@@ -129,7 +129,7 @@ export type ProjectSummary = Project & { building_count: number; unit_count: num
 /** Turns Postgres errors from inventory writes into messages a user can act on. */
 function friendlyInventoryError(error: { code?: string; message: string }): string {
   if (error.code === '42501' || /row-level security/i.test(error.message)) {
-    return 'Only admins can add or change properties and units.';
+    return 'Only admins and sales reps can add or change properties and units.';
   }
   if (error.code === '23505') {
     return 'That unit number is already used in this tower or block.';
@@ -1136,7 +1136,7 @@ export const crmService = {
 
         if (error) throw new Error(friendlyInventoryError(error));
         // RLS hides rows a user may not change, so 0 rows means "not allowed".
-        if (!data?.length) throw new Error('Only admins can edit properties.');
+        if (!data?.length) throw new Error('Only admins and sales reps can edit properties.');
         return;
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to update property in Supabase.';
@@ -1173,7 +1173,7 @@ export const crmService = {
           .select('id');
 
         if (error) throw new Error(error.message);
-        if (!data?.length) throw new Error('Only admins can edit towers and blocks.');
+        if (!data?.length) throw new Error('Only admins and sales reps can edit towers and blocks.');
         return;
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to update tower in Supabase.';
@@ -1230,7 +1230,7 @@ export const crmService = {
         }
         throw new Error(friendlyInventoryError(error));
       }
-      if (!data?.length) throw new Error('Only admins can delete units.');
+      if (!data?.length) throw new Error('Only admins and sales reps can delete units.');
       return;
     }
 
@@ -1265,7 +1265,7 @@ export const crmService = {
 
       const { data, error } = await supabase.from('projects').delete().eq('id', id).select('id');
       if (error) throw new Error(friendlyInventoryError(error));
-      if (!data?.length) throw new Error('Only admins can delete properties.');
+      if (!data?.length) throw new Error('Only admins and sales reps can delete properties.');
       return;
     }
 
@@ -1461,7 +1461,7 @@ export const crmService = {
           .select('id');
 
         if (error) throw new Error(friendlyInventoryError(error));
-        if (!data?.length) throw new Error('Only admins can edit units.');
+        if (!data?.length) throw new Error('Only admins and sales reps can edit units.');
         return;
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to update unit in Supabase.';
