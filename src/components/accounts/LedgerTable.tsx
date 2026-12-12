@@ -47,13 +47,13 @@ interface LedgerTableProps {
   siteId: string;
   siteName: string;
   currentUserId: string;
-  isAdmin: boolean;
+  canManage: boolean;
   nameFor: (userId?: string | null) => string;
   /** Called after an add, edit or delete, so the page can refresh its totals. */
   onChanged: () => void;
 }
 
-export function LedgerTable({ kind, siteId, siteName, currentUserId, isAdmin, nameFor, onChanged }: LedgerTableProps) {
+export function LedgerTable({ kind, siteId, siteName, currentUserId, canManage, nameFor, onChanged }: LedgerTableProps) {
   const config = LEDGER_CONFIG[kind];
   const [today] = useState(localTodayIso);
   const [rangeChoice, setRangeChoice] = useState<RangeChoice>('all');
@@ -106,7 +106,7 @@ export function LedgerTable({ kind, siteId, siteName, currentUserId, isAdmin, na
     ? entries.filter((e) => `${e.description} ${detailsOf(kind, e)}`.toLowerCase().includes(query))
     : entries;
   const visibleTotal = visible.reduce((sum, e) => sum + e.amount, 0);
-  const canEdit = (e: Entry) => isAdmin || e.enteredBy === currentUserId;
+  const canEdit = (e: Entry) => canManage || e.enteredBy === currentUserId;
   const rangeText = rangeChoice === 'custom' && custom
     ? ` between ${formatDayMonth(custom.from)} and ${formatDayMonth(custom.to)}`
     : rangeChoice === '7' ? ' in the last 7 days' : rangeChoice === '30' ? ' in the last 30 days' : '';
@@ -217,7 +217,7 @@ export function LedgerTable({ kind, siteId, siteName, currentUserId, isAdmin, na
                 {visible.map((e) => {
                   const editable = canEdit(e);
                   const label = e.description || config.noun;
-                  const lockText = `Only ${nameFor(e.enteredBy)} or an admin can edit this`;
+                  const lockText = `Only ${nameFor(e.enteredBy)}, an admin or a sales rep can edit this`;
                   return (
                     <tr key={e.id}>
                       <td className="sa-ink2" style={{ whiteSpace: 'nowrap' }}>{formatDayMonth(e.date)}</td>
@@ -236,7 +236,7 @@ export function LedgerTable({ kind, siteId, siteName, currentUserId, isAdmin, na
                               <svg role="img" aria-label={lockText} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
                             </span>
                           )}
-                          {isAdmin && (
+                          {canManage && (
                             <button type="button" className="sa-ibtn del" aria-label={`Delete ${label}`} disabled={deletingId === e.id} onClick={() => handleDelete(e)}>
                               <svg {...iconProps}><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
                             </button>

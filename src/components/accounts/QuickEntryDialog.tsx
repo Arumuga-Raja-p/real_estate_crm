@@ -1,5 +1,6 @@
 'use client';
 
+import { hasManageAccess } from '@/lib/permissions';
 import React, { useCallback, useEffect, useState } from 'react';
 import { crmService } from '@/lib/crm-service';
 import { siteAccountsService } from '@/lib/site-accounts-service';
@@ -31,7 +32,7 @@ export function QuickEntryDialog({ sites: unsortedSites, currentUser, onClose, o
   // Same order as the site list's default sort (by name), and the first
   // site is picked as soon as the popup opens.
   const [sites] = useState(() => [...unsortedSites].sort((a, b) => a.name.localeCompare(b.name)));
-  const isAdmin = currentUser.role === 'admin';
+  const canManage = hasManageAccess(currentUser.role);
   // RLS only lets admins and sales reps record client payments.
   const canAddPayments = currentUser.role !== 'site_supervisor';
 
@@ -135,10 +136,10 @@ export function QuickEntryDialog({ sites: unsortedSites, currentUser, onClose, o
       );
     } else if (labourError) {
       body = <p role="alert" style={{ margin: 0, padding: '6px 24px 24px', fontSize: 13, color: 'var(--sa-neg)' }}>{labourError}</p>;
-    } else if (labourTypes.length === 0 && !isAdmin) {
+    } else if (labourTypes.length === 0 && !canManage) {
       body = (
         <p className="sa-note" style={{ margin: '6px 24px 24px' }}>
-          No labour types are in use on this site. An admin can add or switch them on under the site&apos;s Settings.
+          No labour types are in use on this site. An admin or sales rep can add or switch them on under the site&apos;s Settings.
         </p>
       );
     } else {
@@ -152,7 +153,7 @@ export function QuickEntryDialog({ sites: unsortedSites, currentUser, onClose, o
           allowDateChange
           labourTypes={labourTypes}
           currentUserId={currentUser.id}
-          isAdmin={isAdmin}
+          canManage={canManage}
           nameFor={nameFor}
           onClose={onClose}
           onSaved={attendanceSaved}
